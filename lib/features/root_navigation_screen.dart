@@ -3,12 +3,13 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:receive_sharing_intent/receive_sharing_intent.dart';
 import '../core/constants/app_colors.dart';
+import '../core/errors/app_exceptions.dart';
 import '../models/download_task.dart';
 import '../models/media_format.dart';
 import '../models/media_metadata.dart';
-import '../models/platform_type.dart';
 import '../providers/download_provider.dart';
 import '../providers/navigation_provider.dart';
+import '../services/extraction/extractor_registry.dart';
 import 'downloads/downloads_screen.dart';
 import 'home/home_screen.dart';
 import 'library/library_screen.dart';
@@ -69,81 +70,8 @@ class _RootNavigationScreenState extends ConsumerState<RootNavigationScreen> {
   Future<void> _analyzeUrl(String url) async {
     setState(() => _isLoading = true);
     try {
-      // In Phase 02, generate real sample structure based on URL platform
-      // In Phase 03, this calls the extractor registry service
-      await Future.delayed(const Duration(milliseconds: 600));
-
-      final platform = _detectPlatform(url);
-      final sampleMetadata = MediaMetadata(
-        id: DateTime.now().millisecondsSinceEpoch.toString(),
-        originalUrl: url,
-        title: 'Sample Extracted Media (${platform.displayName})',
-        platform: platform,
-        author: 'Content Creator',
-        duration: const Duration(minutes: 3, seconds: 45),
-        thumbnailUrl: null,
-        videoFormats: [
-          MediaFormat(
-            formatId: '1080p',
-            qualityLabel: '1080p Full HD',
-            extension: 'mp4',
-            filesize: 68 * 1024 * 1024,
-            width: 1920,
-            height: 1080,
-            hasAudio: true,
-            hasVideo: true,
-            requiresMuxing: true,
-            url: url,
-          ),
-          MediaFormat(
-            formatId: '720p',
-            qualityLabel: '720p HD',
-            extension: 'mp4',
-            filesize: 35 * 1024 * 1024,
-            width: 1280,
-            height: 720,
-            hasAudio: true,
-            hasVideo: true,
-            url: url,
-          ),
-          MediaFormat(
-            formatId: '480p',
-            qualityLabel: '480p SD',
-            extension: 'mp4',
-            filesize: 18 * 1024 * 1024,
-            width: 854,
-            height: 480,
-            hasAudio: true,
-            hasVideo: true,
-            url: url,
-          ),
-        ],
-        audioFormats: [
-          MediaFormat(
-            formatId: 'audio-high',
-            qualityLabel: '320 kbps (High Quality)',
-            extension: 'mp3',
-            filesize: 8 * 1024 * 1024,
-            bitrate: 320,
-            hasAudio: true,
-            hasVideo: false,
-            isAudioOnly: true,
-            url: url,
-          ),
-          MediaFormat(
-            formatId: 'audio-standard',
-            qualityLabel: '128 kbps (Standard)',
-            extension: 'm4a',
-            filesize: 3 * 1024 * 1024,
-            bitrate: 128,
-            hasAudio: true,
-            hasVideo: false,
-            isAudioOnly: true,
-            url: url,
-          ),
-        ],
-        extractedAt: DateTime.now(),
-      );
+      final registry = ref.read(extractorRegistryProvider);
+      final metadata = await registry.extract(url);
 
       if (mounted) {
         showModalBottomSheet(
@@ -151,10 +79,28 @@ class _RootNavigationScreenState extends ConsumerState<RootNavigationScreen> {
           isScrollControlled: true,
           backgroundColor: Colors.transparent,
           builder: (ctx) => MediaPreviewSheet(
-            metadata: sampleMetadata,
+            metadata: metadata,
             onDownloadSelected: (format) {
-              _startDownload(sampleMetadata, format);
+              _startDownload(metadata, format);
             },
+          ),
+        );
+      }
+    } on AppException catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(e.message),
+            backgroundColor: AppColors.error,
+          ),
+        );
+      }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('Failed to process URL: $e'),
+            backgroundColor: AppColors.error,
           ),
         );
       }
@@ -163,21 +109,6 @@ class _RootNavigationScreenState extends ConsumerState<RootNavigationScreen> {
         setState(() => _isLoading = false);
       }
     }
-  }
-
-  PlatformType _detectPlatform(String url) {
-    final lower = url.toLowerCase();
-    if (lower.contains('youtube.com') || lower.contains('youtu.be')) return PlatformType.youtube;
-    if (lower.contains('instagram.com')) return PlatformType.instagram;
-    if (lower.contains('facebook.com') || lower.contains('fb.watch')) return PlatformType.facebook;
-    if (lower.contains('tiktok.com')) return PlatformType.tiktok;
-    if (lower.contains('twitter.com') || lower.contains('x.com')) return PlatformType.twitter;
-    if (lower.contains('reddit.com') || lower.contains('redd.it')) return PlatformType.reddit;
-    if (lower.contains('vimeo.com')) return PlatformType.vimeo;
-    if (lower.contains('dailymotion.com') || lower.contains('dai.ly')) return PlatformType.dailymotion;
-    if (lower.contains('pinterest.com') || lower.contains('pin.it')) return PlatformType.pinterest;
-    if (lower.endsWith('.mp4') || lower.endsWith('.mp3') || lower.endsWith('.m4a')) return PlatformType.direct;
-    return PlatformType.generic;
   }
 
   void _startDownload(MediaMetadata metadata, MediaFormat format) {

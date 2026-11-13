@@ -4,6 +4,7 @@ import '../../core/constants/app_colors.dart';
 import '../../models/platform_type.dart';
 import '../../providers/clipboard_provider.dart';
 import '../../providers/navigation_provider.dart';
+import '../../services/extraction/platform_detector.dart';
 import '../../widgets/clipboard_banner.dart';
 import '../../widgets/platform_chip.dart';
 import '../../widgets/url_input_card.dart';
@@ -41,34 +42,9 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
   }
 
   void _detectPlatform(String input) {
-    final lower = input.toLowerCase();
     setState(() {
-      if (lower.contains('youtube.com') || lower.contains('youtu.be')) {
-        _detectedPlatform = PlatformType.youtube;
-      } else if (lower.contains('instagram.com')) {
-        _detectedPlatform = PlatformType.instagram;
-      } else if (lower.contains('facebook.com') || lower.contains('fb.watch')) {
-        _detectedPlatform = PlatformType.facebook;
-      } else if (lower.contains('tiktok.com')) {
-        _detectedPlatform = PlatformType.tiktok;
-      } else if (lower.contains('twitter.com') || lower.contains('x.com')) {
-        _detectedPlatform = PlatformType.twitter;
-      } else if (lower.contains('reddit.com') || lower.contains('redd.it')) {
-        _detectedPlatform = PlatformType.reddit;
-      } else if (lower.contains('vimeo.com')) {
-        _detectedPlatform = PlatformType.vimeo;
-      } else if (lower.contains('dailymotion.com') || lower.contains('dai.ly')) {
-        _detectedPlatform = PlatformType.dailymotion;
-      } else if (lower.contains('pinterest.com') || lower.contains('pin.it')) {
-        _detectedPlatform = PlatformType.pinterest;
-      } else if (lower.endsWith('.mp4') ||
-          lower.endsWith('.mp3') ||
-          lower.endsWith('.m4a') ||
-          lower.endsWith('.mkv') ||
-          lower.endsWith('.webm')) {
-        _detectedPlatform = PlatformType.direct;
-      } else if (lower.startsWith('http://') || lower.startsWith('https://')) {
-        _detectedPlatform = PlatformType.generic;
+      if (PlatformDetector.isValidUrl(input)) {
+        _detectedPlatform = PlatformDetector.detectPlatform(input);
       } else {
         _detectedPlatform = null;
       }
