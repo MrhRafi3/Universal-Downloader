@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/constants/app_colors.dart';
 import '../../providers/settings_provider.dart';
+import '../../services/api/backend_api_client.dart';
 
 class SettingsScreen extends ConsumerWidget {
   const SettingsScreen({super.key});
@@ -18,6 +19,52 @@ class SettingsScreen extends ConsumerWidget {
       body: ListView(
         padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
         children: [
+          // Section: Extraction Architecture
+          _buildSectionHeader('EXTRACTION ARCHITECTURE'),
+          const SizedBox(height: 8),
+          Material(
+            color: AppColors.surface,
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(16),
+              side: const BorderSide(color: AppColors.border),
+            ),
+            clipBehavior: Clip.antiAlias,
+            child: Column(
+              children: [
+                SwitchListTile(
+                  secondary: const Icon(Icons.cloud_sync_rounded, color: AppColors.primaryLight),
+                  title: const Text('Hybrid Backend Engine (yt-dlp)', style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600)),
+                  subtitle: const Text('Routes extractions through dedicated FastAPI service', style: TextStyle(fontSize: 12, color: AppColors.textMuted)),
+                  value: settings.useBackendExtractor,
+                  activeThumbColor: AppColors.primary,
+                  onChanged: notifier.toggleBackendExtractor,
+                ),
+                if (settings.useBackendExtractor) ...[
+                  const Divider(height: 1),
+                  ListTile(
+                    leading: const Icon(Icons.dns_rounded, color: AppColors.secondaryLight),
+                    title: const Text('Backend API URL', style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600)),
+                    subtitle: Text(settings.backendApiUrl, style: const TextStyle(fontSize: 12, color: AppColors.textMuted)),
+                    trailing: const Icon(Icons.edit_rounded, size: 20, color: AppColors.textMuted),
+                    onTap: () => _showBackendUrlDialog(context, settings.backendApiUrl, notifier.setBackendApiUrl),
+                  ),
+                  const Divider(height: 1),
+                  ListTile(
+                    leading: const Icon(Icons.network_check_rounded, color: AppColors.accent),
+                    title: const Text('Test Connection', style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600)),
+                    subtitle: const Text('Ping backend /health endpoint', style: TextStyle(fontSize: 12, color: AppColors.textMuted)),
+                    trailing: TextButton(
+                      onPressed: () => _testBackendConnection(context, settings.backendApiUrl),
+                      child: const Text('Test', style: TextStyle(color: AppColors.primaryLight, fontWeight: FontWeight.bold)),
+                    ),
+                  ),
+                ],
+              ],
+            ),
+          ),
+
+          const SizedBox(height: 20),
+
           // Section: Download Preferences
           _buildSectionHeader('DOWNLOAD PREFERENCES'),
           const SizedBox(height: 8),
@@ -295,5 +342,82 @@ class SettingsScreen extends ConsumerWidget {
         }).toList(),
       ),
     );
+  }
+
+  void _showBackendUrlDialog(BuildContext context, String current, ValueChanged<String> onSave) {
+    final controller = TextEditingController(text: current);
+    showDialog(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        backgroundColor: AppColors.surface,
+        title: const Text('Backend API Endpoint', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700)),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Text(
+              'Enter the URL of your FastAPI extractor backend.\n(e.g., http://10.0.2.2:8000 for emulator or LAN IP for physical device)',
+              style: TextStyle(fontSize: 12, color: AppColors.textMuted),
+            ),
+            const SizedBox(height: 12),
+            TextField(
+              controller: controller,
+              decoration: InputDecoration(
+                filled: true,
+                fillColor: AppColors.surfaceElevated,
+                border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
+                hintText: 'http://10.0.2.2:8000',
+              ),
+              style: const TextStyle(fontSize: 13),
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text('Cancel', style: TextStyle(color: AppColors.textMuted)),
+          ),
+          ElevatedButton(
+            onPressed: () {
+              onSave(controller.text.trim());
+              Navigator.pop(ctx);
+            },
+            style: ElevatedButton.styleFrom(backgroundColor: AppColors.primary),
+            child: const Text('Save'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Future<void> _testBackendConnection(BuildContext context, String url) async {
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(
+        content: Text('Testing connection to backend service...'),
+        duration: Duration(seconds: 1),
+      ),
+    );
+
+    final client = BackendApiClient();
+    final health = await client.checkHealth(url);
+
+    if (context.mounted) {
+      if (health != null && health['status'] == 'ok') {
+        final version = health['ytdlp_version'] ?? 'unknown';
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('Backend Connected! yt-dlp v$version'),
+            backgroundColor: AppColors.success,
+          ),
+        );
+      } else {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('Cannot connect to backend at $url. Ensure server is started.'),
+            backgroundColor: AppColors.error,
+          ),
+        );
+      }
+    }
   }
 }

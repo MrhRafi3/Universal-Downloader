@@ -92,4 +92,43 @@ enum PlatformType {
         return const Color(0xFF6366F1);
     }
   }
+
+  bool get isDirectlySupported {
+    switch (this) {
+      case PlatformType.youtube:
+      case PlatformType.facebook:
+      case PlatformType.direct:
+      case PlatformType.generic:
+        return true;
+      default:
+        return false;
+    }
+  }
+
+  String get supportStatusDescription {
+    switch (this) {
+      case PlatformType.youtube:
+        return 'Full support: High-definition video, separate audio tracks, and lossless FFmpeg muxing.';
+      case PlatformType.facebook:
+        return 'Supported: Public Facebook videos and reels (HD/SD direct CDN streams). Private posts require account login.';
+      case PlatformType.direct:
+        return 'Full support: Direct links to MP4, MP3, WebM, M4A, WAV, and other media containers.';
+      case PlatformType.generic:
+        return 'Supported: Public web pages with HTML5 video elements or OpenGraph video streams.';
+      case PlatformType.vimeo:
+        return 'Partial: Public progressive MP4 videos. Videos with adaptive HLS require owner download permission.';
+      case PlatformType.reddit:
+        return 'Restricted: Reddit enforces authenticated API credentials (anonymous queries return 403 Forbidden). Supported via hybrid backend.';
+      case PlatformType.dailymotion:
+        return 'Restricted: Streams are tokenized adaptive HLS requiring session authorization. Supported via hybrid backend.';
+      case PlatformType.instagram:
+        return 'Restricted: Instagram media requires user authentication and active login cookies. Unauthenticated extraction is not permitted.';
+      case PlatformType.tiktok:
+        return 'Restricted: TikTok media delivery requires anti-bot signature tokens and session headers.';
+      case PlatformType.twitter:
+        return 'Restricted: X / Twitter restricts unauthenticated extraction and requires developer API access.';
+      case PlatformType.pinterest:
+        return 'Restricted: Video pins require Pinterest user session credentials.';
+    }
+  }
 }

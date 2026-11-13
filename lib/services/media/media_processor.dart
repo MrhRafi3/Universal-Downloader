@@ -26,8 +26,16 @@ class MediaProcessor {
       await outputFile.delete();
     }
 
+    final isMp4Output = outputPath.toLowerCase().endsWith('.mp4') ||
+        outputPath.toLowerCase().endsWith('.m4v');
+    final isAudioAac = audioPath.toLowerCase().endsWith('.m4a') ||
+        audioPath.toLowerCase().endsWith('.aac');
+    final audioCodecFlag = isAudioAac ? '-c:a copy' : (isMp4Output ? '-c:a aac' : '-c:a copy');
+    final movflags = isMp4Output ? '-movflags +faststart' : '';
+
     // Build FFmpeg command for lossless stream merging
-    final command = '-y -i "$videoPath" -i "$audioPath" -c:v copy -c:a aac -movflags +faststart "$outputPath"';
+    final command =
+        '-y -i "$videoPath" -i "$audioPath" -c:v copy $audioCodecFlag $movflags "$outputPath"'.replaceAll('  ', ' ').trim();
 
     try {
       final session = await FFmpegKit.execute(command);

@@ -51,6 +51,71 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
     });
   }
 
+  void _showPlatformInfo(BuildContext context, PlatformType platform) {
+    showDialog(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        backgroundColor: AppColors.surface,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(16),
+          side: const BorderSide(color: AppColors.border),
+        ),
+        title: Row(
+          children: [
+            Icon(platform.icon, color: platform.brandColor, size: 24),
+            const SizedBox(width: 10),
+            Text(
+              platform.displayName,
+              style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
+            ),
+          ],
+        ),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+              decoration: BoxDecoration(
+                color: platform.isDirectlySupported
+                    ? AppColors.success.withAlpha(40)
+                    : AppColors.warning.withAlpha(40),
+                borderRadius: BorderRadius.circular(6),
+              ),
+              child: Text(
+                platform.isDirectlySupported
+                    ? 'Direct Download Supported'
+                    : 'Access Restricted / Login Required',
+                style: TextStyle(
+                  fontSize: 11,
+                  fontWeight: FontWeight.w700,
+                  color: platform.isDirectlySupported
+                      ? AppColors.success
+                      : AppColors.warning,
+                ),
+              ),
+            ),
+            const SizedBox(height: 12),
+            Text(
+              platform.supportStatusDescription,
+              style: const TextStyle(
+                fontSize: 13,
+                color: AppColors.textSecondary,
+                height: 1.4,
+              ),
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(),
+            child: const Text('Close', style: TextStyle(color: AppColors.primaryLight)),
+          ),
+        ],
+      ),
+    );
+  }
+
   void _handleSubmit() {
     final url = _urlController.text.trim();
     if (url.isEmpty) {
@@ -176,9 +241,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                   return PlatformChip(
                     platform: platform,
                     isSelected: isSelected,
-                    onTap: () {
-                      // Platform filter or info
-                    },
+                    onTap: () => _showPlatformInfo(context, platform),
                   );
                 }).toList(),
               ),

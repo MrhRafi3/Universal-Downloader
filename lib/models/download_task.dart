@@ -116,6 +116,7 @@ class DownloadTask {
     String? errorMessage,
     DateTime? completedAt,
     String? filePath,
+    MediaFormat? format,
   }) {
     return DownloadTask(
       id: id,
@@ -123,7 +124,7 @@ class DownloadTask {
       title: title,
       platform: platform,
       thumbnailUrl: thumbnailUrl,
-      format: format,
+      format: format ?? this.format,
       filePath: filePath ?? this.filePath,
       tempPath: tempPath,
       status: status ?? this.status,

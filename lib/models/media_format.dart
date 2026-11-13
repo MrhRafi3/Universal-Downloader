@@ -46,6 +46,42 @@ class MediaFormat {
     return '${mb.toStringAsFixed(1)} MB';
   }
 
+  MediaFormat copyWith({
+    String? formatId,
+    String? qualityLabel,
+    String? extension,
+    int? filesize,
+    int? width,
+    int? height,
+    int? bitrate,
+    bool? hasVideo,
+    bool? hasAudio,
+    bool? isAudioOnly,
+    String? videoCodec,
+    String? audioCodec,
+    String? url,
+    bool? requiresMuxing,
+    String? companionAudioUrl,
+  }) {
+    return MediaFormat(
+      formatId: formatId ?? this.formatId,
+      qualityLabel: qualityLabel ?? this.qualityLabel,
+      extension: extension ?? this.extension,
+      filesize: filesize ?? this.filesize,
+      width: width ?? this.width,
+      height: height ?? this.height,
+      bitrate: bitrate ?? this.bitrate,
+      hasVideo: hasVideo ?? this.hasVideo,
+      hasAudio: hasAudio ?? this.hasAudio,
+      isAudioOnly: isAudioOnly ?? this.isAudioOnly,
+      videoCodec: videoCodec ?? this.videoCodec,
+      audioCodec: audioCodec ?? this.audioCodec,
+      url: url ?? this.url,
+      requiresMuxing: requiresMuxing ?? this.requiresMuxing,
+      companionAudioUrl: companionAudioUrl ?? this.companionAudioUrl,
+    );
+  }
+
   Map<String, dynamic> toJson() => {
     'formatId': formatId,
     'qualityLabel': qualityLabel,

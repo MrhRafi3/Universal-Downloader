@@ -4,7 +4,9 @@ import 'package:open_filex/open_filex.dart';
 import 'package:share_plus/share_plus.dart';
 import '../core/storage/database_helper.dart';
 import '../models/download_task.dart';
+import '../services/download/download_engine.dart';
 import '../services/download/download_queue_manager.dart';
+import '../services/extraction/extractors/youtube_extractor.dart';
 
 class DownloadTasksNotifier extends Notifier<List<DownloadTask>> {
   @override
@@ -119,5 +121,9 @@ final downloadTasksProvider =
 
 final downloadQueueManagerProvider = Provider<DownloadQueueManager>((ref) {
   final notifier = ref.watch(downloadTasksProvider.notifier);
-  return DownloadQueueManager(notifier: notifier);
+  final ytExtractor = YouTubeExtractor();
+  final engine = DownloadEngine(
+    onRefreshFormat: (url, format) => ytExtractor.refreshFormat(url, format),
+  );
+  return DownloadQueueManager(notifier: notifier, engine: engine);
 });

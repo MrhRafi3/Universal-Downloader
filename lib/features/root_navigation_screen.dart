@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:path_provider/path_provider.dart';
@@ -115,13 +116,63 @@ class _RootNavigationScreenState extends ConsumerState<RootNavigationScreen> {
     }
   }
 
+  String _sanitizeFileName(String input) {
+    var sanitized = input
+        .replaceAll(RegExp(r'[\\/:*?"<>|\x00-\x1F\x7F]'), '_')
+        .replaceAll(RegExp(r'\s+'), ' ')
+        .trim();
+
+    while (sanitized.endsWith('.') || sanitized.endsWith(' ') || sanitized.endsWith('_')) {
+      sanitized = sanitized.substring(0, sanitized.length - 1).trim();
+    }
+
+    if (sanitized.length > 80) {
+      sanitized = sanitized.substring(0, 80).trim();
+    }
+
+    if (sanitized.isEmpty) {
+      sanitized = 'media_${DateTime.now().millisecondsSinceEpoch}';
+    }
+    return sanitized;
+  }
+
+  String _getUniqueFilePath(String targetPath) {
+    var file = File(targetPath);
+    if (!file.existsSync()) return targetPath;
+
+    final dir = file.parent.path;
+    final ext = file.path.contains('.') ? '.${file.path.split('.').last}' : '';
+    final nameWithoutExt = file.path.contains('.')
+        ? file.path.substring(file.path.lastIndexOf('/') + 1, file.path.lastIndexOf('.'))
+        : file.path.substring(file.path.lastIndexOf('/') + 1);
+
+    int counter = 1;
+    while (file.existsSync()) {
+      file = File('$dir/$nameWithoutExt ($counter)$ext');
+      counter++;
+    }
+    return file.path;
+  }
+
   Future<void> _startDownload(MediaMetadata metadata, MediaFormat format) async {
-    final appDir = await getApplicationDocumentsDirectory();
+    Directory downloadDir;
+    try {
+      final extDir = await getExternalStorageDirectory();
+      if (extDir != null && await extDir.exists()) {
+        downloadDir = extDir;
+      } else {
+        downloadDir = await getApplicationDocumentsDirectory();
+      }
+    } catch (_) {
+      downloadDir = await getApplicationDocumentsDirectory();
+    }
+
     final tempDir = await getTemporaryDirectory();
 
-    final sanitizedTitle = metadata.title.replaceAll(RegExp(r'[\\/:*?"<>|]'), '_');
-    final finalPath = '${appDir.path}/$sanitizedTitle.${format.extension}';
-    final tempPath = '${tempDir.path}/${metadata.id}_${DateTime.now().millisecondsSinceEpoch}.${format.extension}';
+    final sanitizedTitle = _sanitizeFileName(metadata.title);
+    final targetPath = '${downloadDir.path}/$sanitizedTitle.${format.extension}';
+    final finalPath = _getUniqueFilePath(targetPath);
+    final tempPath = '${tempDir.path}/${metadata.id}_${DateTime.now().millisecondsSinceEpoch}.${format.extension}.part';
 
     final task = DownloadTask(
       id: DateTime.now().millisecondsSinceEpoch.toString(),

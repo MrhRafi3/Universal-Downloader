@@ -79,6 +79,12 @@ class VimeoExtractor implements BaseExtractor {
       }
 
       if (videoFormats.isEmpty) {
+        final hasHls = files['hls'] != null;
+        if (hasHls) {
+          throw const ContentUnavailableException(
+            'This Vimeo video only provides adaptive HLS streaming (progressive MP4 download is disabled by the creator).',
+          );
+        }
         throw const ContentUnavailableException('No downloadable progressive streams found for this Vimeo video.');
       }
 
@@ -94,6 +100,16 @@ class VimeoExtractor implements BaseExtractor {
         audioFormats: [],
         extractedAt: DateTime.now(),
       );
+    } on DioException catch (e) {
+      if (e.response?.statusCode == 403 || e.response?.statusCode == 401) {
+        throw const PrivateContentException(
+          'This Vimeo video is password-protected or requires private access permissions.',
+        );
+      }
+      if (e.response?.statusCode == 404) {
+        throw const ContentUnavailableException('The requested Vimeo video does not exist or has been removed.');
+      }
+      throw NetworkExtractionException('Network error connecting to Vimeo: ${e.message}');
     } catch (e) {
       if (e is AppException) rethrow;
       throw NetworkExtractionException('Failed to extract Vimeo media: $e');

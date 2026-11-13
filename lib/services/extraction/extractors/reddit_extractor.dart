@@ -121,6 +121,16 @@ class RedditExtractor implements BaseExtractor {
       }
 
       throw const ContentUnavailableException('No embedded video found in this Reddit post.');
+    } on DioException catch (e) {
+      if (e.response?.statusCode == 403 || e.response?.statusCode == 401) {
+        throw const PrivateContentException(
+          'Reddit restricts direct unauthenticated media extraction. Access requires API credentials.',
+        );
+      }
+      if (e.response?.statusCode == 404) {
+        throw const ContentUnavailableException('The requested Reddit post was not found or has been deleted.');
+      }
+      throw NetworkExtractionException('Network error connecting to Reddit: ${e.message}');
     } catch (e) {
       if (e is AppException) rethrow;
       throw NetworkExtractionException('Failed to extract Reddit video: $e');

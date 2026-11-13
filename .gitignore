@@ -43,3 +43,32 @@ app.*.map.json
 /android/app/debug
 /android/app/profile
 /android/app/release
+
+# Backend — Python virtual environment & caches
+backend/.venv/
+backend/__pycache__/
+backend/**/__pycache__/
+backend/**/*.pyc
+backend/**/*.pyo
+
+# Backend — secrets & local env
+backend/.env
+backend/.env.*
+!backend/.env.example
+
+# Backend — test/runtime artifacts
+backend/.pytest_cache/
+backend/htmlcov/
+backend/.coverage
+
+# Gradle caches (Android)
+.gradle/
+android/.gradle/
+android/app/.gradle/
+
+# APK / AAB build outputs
+**/*.apk
+**/*.aab
+
+# Flutter build cache
+flutter_*.txt
