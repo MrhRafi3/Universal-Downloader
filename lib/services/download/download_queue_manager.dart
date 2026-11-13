@@ -3,6 +3,7 @@ import 'package:dio/dio.dart';
 import '../../core/storage/database_helper.dart';
 import '../../models/download_task.dart';
 import '../../providers/download_provider.dart';
+import '../native/android_media_scanner.dart';
 import '../notifications/download_notification_service.dart';
 import 'download_engine.dart';
 
@@ -152,6 +153,11 @@ class DownloadQueueManager {
         filePath: file.path,
         completedAt: DateTime.now(),
       );
+
+      // Register file in Android MediaStore
+      try {
+        await AndroidMediaScanner.scanMediaFile(file.path);
+      } catch (_) {}
 
       _notifications.showCompletedNotification(
         id: taskId.hashCode,
