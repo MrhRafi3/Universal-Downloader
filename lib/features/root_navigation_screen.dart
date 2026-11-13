@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:path_provider/path_provider.dart';
 import 'package:receive_sharing_intent/receive_sharing_intent.dart';
 import '../core/constants/app_colors.dart';
 import '../core/errors/app_exceptions.dart';
@@ -31,6 +32,9 @@ class _RootNavigationScreenState extends ConsumerState<RootNavigationScreen> {
   void initState() {
     super.initState();
     _initShareIntent();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      ref.read(downloadTasksProvider.notifier).loadFromDatabase();
+    });
   }
 
   void _initShareIntent() {
@@ -111,7 +115,14 @@ class _RootNavigationScreenState extends ConsumerState<RootNavigationScreen> {
     }
   }
 
-  void _startDownload(MediaMetadata metadata, MediaFormat format) {
+  Future<void> _startDownload(MediaMetadata metadata, MediaFormat format) async {
+    final appDir = await getApplicationDocumentsDirectory();
+    final tempDir = await getTemporaryDirectory();
+
+    final sanitizedTitle = metadata.title.replaceAll(RegExp(r'[\\/:*?"<>|]'), '_');
+    final finalPath = '${appDir.path}/$sanitizedTitle.${format.extension}';
+    final tempPath = '${tempDir.path}/${metadata.id}_${DateTime.now().millisecondsSinceEpoch}.${format.extension}';
+
     final task = DownloadTask(
       id: DateTime.now().millisecondsSinceEpoch.toString(),
       url: metadata.originalUrl,
@@ -119,32 +130,32 @@ class _RootNavigationScreenState extends ConsumerState<RootNavigationScreen> {
       platform: metadata.platform,
       thumbnailUrl: metadata.thumbnailUrl,
       format: format,
-      filePath: '/storage/emulated/0/Download/${metadata.title}.${format.extension}',
-      tempPath: '/data/user/0/com.antigravity.downloader.downloader_app/cache/temp_${DateTime.now().millisecondsSinceEpoch}.${format.extension}',
-      status: DownloadStatus.downloading,
-      progress: 0.25,
-      downloadedBytes: (format.filesize ?? 20000000) ~/ 4,
-      totalBytes: format.filesize ?? 20000000,
-      speedBytesPerSec: 3.5 * 1024 * 1024,
-      etaSeconds: 15,
+      filePath: finalPath,
+      tempPath: tempPath,
+      status: DownloadStatus.queued,
+      progress: 0.0,
+      downloadedBytes: 0,
+      totalBytes: format.filesize ?? 0,
       createdAt: DateTime.now(),
     );
 
-    ref.read(downloadTasksProvider.notifier).addTask(task);
+    await ref.read(downloadQueueManagerProvider).enqueueTask(task);
     ref.read(navigationIndexProvider.notifier).setIndex(1); // Switch to downloads tab
 
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text('Started download: ${metadata.title}'),
-        action: SnackBarAction(
-          label: 'View',
-          textColor: AppColors.primaryLight,
-          onPressed: () {
-            ref.read(navigationIndexProvider.notifier).setIndex(1);
-          },
+    if (mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('Started download: ${metadata.title}'),
+          action: SnackBarAction(
+            label: 'View',
+            textColor: AppColors.primaryLight,
+            onPressed: () {
+              ref.read(navigationIndexProvider.notifier).setIndex(1);
+            },
+          ),
         ),
-      ),
-    );
+      );
+    }
   }
 
   @override

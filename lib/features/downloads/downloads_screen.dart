@@ -175,17 +175,18 @@ class _DownloadsScreenState extends ConsumerState<DownloadsScreen>
       itemCount: taskList.length,
       itemBuilder: (context, index) {
         final task = taskList[index];
+        final queueManager = ref.read(downloadQueueManagerProvider);
         final notifier = ref.read(downloadTasksProvider.notifier);
 
         return DownloadTaskCard(
           task: task,
-          onPause: () => notifier.pauseTask(task.id),
-          onResume: () => notifier.resumeTask(task.id),
-          onCancel: () => notifier.cancelTask(task.id),
-          onRetry: () => notifier.retryTask(task.id),
+          onPause: () => queueManager.pauseTask(task.id),
+          onResume: () => queueManager.resumeTask(task.id),
+          onCancel: () => queueManager.cancelTask(task.id),
+          onRetry: () => queueManager.retryTask(task.id),
           onOpen: () => notifier.openFile(task),
           onShare: () => notifier.shareFile(task),
-          onDelete: () => notifier.removeTask(task.id),
+          onDelete: () => queueManager.removeTask(task.id),
         );
       },
     );

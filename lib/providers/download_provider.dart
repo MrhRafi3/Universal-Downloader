@@ -2,14 +2,24 @@ import 'dart:io';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:open_filex/open_filex.dart';
 import 'package:share_plus/share_plus.dart';
+import '../core/storage/database_helper.dart';
 import '../models/download_task.dart';
+import '../services/download/download_queue_manager.dart';
 
 class DownloadTasksNotifier extends Notifier<List<DownloadTask>> {
   @override
   List<DownloadTask> build() => [];
 
+  Future<void> loadFromDatabase() async {
+    try {
+      final db = DatabaseHelper();
+      final tasks = await db.getAllTasks();
+      state = tasks;
+    } catch (_) {}
+  }
+
   void addTask(DownloadTask task) {
-    state = [task, ...state];
+    state = [task, ...state.where((t) => t.id != task.id)];
   }
 
   void updateProgress({
@@ -106,3 +116,8 @@ class DownloadTasksNotifier extends Notifier<List<DownloadTask>> {
 
 final downloadTasksProvider =
     NotifierProvider<DownloadTasksNotifier, List<DownloadTask>>(DownloadTasksNotifier.new);
+
+final downloadQueueManagerProvider = Provider<DownloadQueueManager>((ref) {
+  final notifier = ref.watch(downloadTasksProvider.notifier);
+  return DownloadQueueManager(notifier: notifier);
+});
