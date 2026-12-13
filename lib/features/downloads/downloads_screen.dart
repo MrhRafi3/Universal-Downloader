@@ -67,12 +67,12 @@ class _DownloadsScreenState extends ConsumerState<DownloadsScreen>
         .toList();
     final completedTasks = tasks.where((t) => t.status.isDone).toList();
 
-    return Scaffold(
-      backgroundColor: tokens.background,
-      extendBodyBehindAppBar: true,
-      appBar: AppBar(
-        title: const Text('Downloads'),
-        bottom: PreferredSize(
+    return AppAtmosphericBackground(
+      child: Scaffold(
+        backgroundColor: Colors.transparent,
+        appBar: AppBar(
+          title: const Text('Downloads'),
+          bottom: PreferredSize(
           preferredSize: const Size.fromHeight(54),
           child: Padding(
             padding: const EdgeInsets.fromLTRB(
@@ -144,31 +144,31 @@ class _DownloadsScreenState extends ConsumerState<DownloadsScreen>
           ),
         ),
       ),
-      body: AppAtmosphericBackground(
-        child: SafeArea(
-          child: TabBarView(
-            controller: _tabController,
-            children: [
-              _buildTaskList(
-                activeTasks,
-                emptyIcon: Icons.downloading_rounded,
-                emptyTitle: 'No active downloads',
-                emptySubtitle:
-                    'Paste a YouTube, Facebook, or direct media link on Home to start.',
-                showHomeButton: true,
-              ),
-              _buildTaskList(
-                completedTasks,
-                emptyIcon: Icons.download_done_rounded,
-                emptyTitle: 'No download history',
-                emptySubtitle:
-                    'Completed, failed, or cancelled downloads will appear here.',
-                showHomeButton: false,
-              ),
-            ],
-          ),
+      body: SafeArea(
+        top: false,
+        child: TabBarView(
+          controller: _tabController,
+          children: [
+            _buildTaskList(
+              activeTasks,
+              emptyIcon: Icons.downloading_rounded,
+              emptyTitle: 'No active downloads',
+              emptySubtitle:
+                  'Paste a YouTube, Facebook, or direct media link on Home to start.',
+              showHomeButton: true,
+            ),
+            _buildTaskList(
+              completedTasks,
+              emptyIcon: Icons.download_done_rounded,
+              emptyTitle: 'No download history',
+              emptySubtitle:
+                  'Completed, failed, or cancelled downloads will appear here.',
+              showHomeButton: false,
+            ),
+          ],
         ),
       ),
+    ),
     );
   }
 

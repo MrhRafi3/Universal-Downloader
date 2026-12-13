@@ -31,14 +31,14 @@ class SettingsScreen extends ConsumerWidget {
     final settings = ref.watch(settingsProvider);
     final notifier = ref.read(settingsProvider.notifier);
 
-    return Scaffold(
-      backgroundColor: tokens.background,
-      extendBodyBehindAppBar: true,
-      appBar: AppBar(
-        title: const Text('Settings'),
-      ),
-      body: AppAtmosphericBackground(
-        child: SafeArea(
+    return AppAtmosphericBackground(
+      child: Scaffold(
+        backgroundColor: Colors.transparent,
+        appBar: AppBar(
+          title: const Text('Settings'),
+        ),
+        body: SafeArea(
+          top: false,
           child: AppResponsiveContainer(
             child: ListView(
               padding: const EdgeInsets.symmetric(
@@ -341,7 +341,7 @@ class SettingsScreen extends ConsumerWidget {
       ),
     ),
   ),
-);
+  );
   }
 
   void _showThemeDialog(BuildContext context, String current, ValueChanged<String> onSelect) {

@@ -59,10 +59,10 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
 
     return GestureDetector(
       onTap: () => FocusScope.of(context).unfocus(),
-      child: Scaffold(
-        backgroundColor: tokens.background,
-        extendBodyBehindAppBar: true,
-        appBar: AppBar(
+      child: AppAtmosphericBackground(
+        child: Scaffold(
+          backgroundColor: Colors.transparent,
+          appBar: AppBar(
           title: const Text('Library'),
           actions: [
             PopupMenuButton<MediaSort>(
@@ -79,9 +79,9 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
             const SizedBox(width: AppSpacing.xs),
           ],
         ),
-        body: AppAtmosphericBackground(
-          child: SafeArea(
-            child: AppResponsiveContainer(
+        body: SafeArea(
+          top: false,
+          child: AppResponsiveContainer(
               child: Column(
                 children: [
                   Padding(
@@ -280,8 +280,8 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
       ),
     ),
     ),
-  );
-}
+    );
+  }
 
   PopupMenuItem<MediaSort> _buildSortItem(MediaSort value, String label) {
     final isSelected = _sort == value;

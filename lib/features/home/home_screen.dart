@@ -151,8 +151,12 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
     final tokens = context.tokens;
     showModalBottomSheet(
       context: context,
+      isScrollControlled: true,
       backgroundColor: Colors.transparent,
       builder: (ctx) => Container(
+        constraints: BoxConstraints(
+          maxHeight: MediaQuery.of(ctx).size.height * 0.85,
+        ),
         decoration: BoxDecoration(
           color: tokens.surface,
           borderRadius: const BorderRadius.vertical(top: Radius.circular(AppRadius.xxl)),
@@ -181,7 +185,12 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
             const SizedBox(height: AppSpacing.lg),
             Text('Supported Sources', style: context.textTheme.titleMedium),
             const SizedBox(height: AppSpacing.md),
-            for (final platform in PlatformType.values) ...[
+            Flexible(
+              child: SingleChildScrollView(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    for (final platform in PlatformType.values) ...[
               Padding(
                 padding: const EdgeInsets.only(bottom: AppSpacing.sm),
                 child: AppSurfaceCard(
@@ -231,6 +240,10 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                 ),
               ),
             ],
+                  ],
+                ),
+              ),
+            ),
           ],
         ),
       ),

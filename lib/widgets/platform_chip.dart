@@ -60,11 +60,12 @@ class PlatformChip extends StatelessWidget {
               horizontal: AppSpacing.md,
               vertical: 8,
             ),
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
+            child: Wrap(
+              spacing: 6,
+              runSpacing: 4,
+              crossAxisAlignment: WrapCrossAlignment.center,
               children: [
                 AppPlatformBadge(platform: platform, size: 20),
-                const SizedBox(width: 8),
                 Text(
                   platform.displayName,
                   style: TextStyle(
@@ -75,12 +76,8 @@ class PlatformChip extends StatelessWidget {
                         : tokens.textPrimary,
                   ),
                 ),
-                if (platform.isBeta) ...[
-                  const SizedBox(width: 6),
-                  const AppBetaBadge(label: 'Beta'),
-                ],
-                if (isInProgress) ...[
-                  const SizedBox(width: 5),
+                if (platform.isBeta) const AppBetaBadge(label: 'Beta'),
+                if (isInProgress)
                   Container(
                     padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
                     decoration: BoxDecoration(
@@ -96,7 +93,6 @@ class PlatformChip extends StatelessWidget {
                       ),
                     ),
                   ),
-                ],
               ],
             ),
           ),

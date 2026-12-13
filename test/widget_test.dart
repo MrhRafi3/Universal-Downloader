@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:downloader_app/core/theme/app_theme.dart';
@@ -54,6 +55,8 @@ void main() {
 
     // Switch theme to Light and verify it renders cleanly
     await tester.scrollUntilVisible(find.text('Theme'), -200);
+    await tester.ensureVisible(find.text('Theme'));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('Theme'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Light'));
@@ -224,5 +227,120 @@ void main() {
 
     expect(find.text('Universal Downloader'), findsOneWidget);
     expect(find.text('Supported Sources'), findsOneWidget);
+  });
+
+  group('Android Back Navigation', () {
+    testWidgets('Back from Downloads, Library, and Settings returns to Home without exiting',
+        (WidgetTester tester) async {
+      int systemPopCount = 0;
+      tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+        SystemChannels.platform,
+        (MethodCall methodCall) async {
+          if (methodCall.method == 'SystemNavigator.pop') {
+            systemPopCount++;
+          }
+          return null;
+        },
+      );
+      addTearDown(() {
+        tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+          SystemChannels.platform,
+          null,
+        );
+      });
+
+      await tester.pumpWidget(
+        const ProviderScope(
+          child: UniversalDownloaderApp(),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      // Downloads -> Back -> Home
+      await tester.tap(find.text('Downloads'));
+      await tester.pumpAndSettle();
+      expect(find.text('No active downloads'), findsOneWidget);
+
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      expect(find.text('Universal Downloader'), findsOneWidget);
+      expect(systemPopCount, 0);
+
+      // Library -> Back -> Home
+      await tester.tap(find.text('Library'));
+      await tester.pumpAndSettle();
+      expect(find.text('No media files yet'), findsOneWidget);
+
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      expect(find.text('Universal Downloader'), findsOneWidget);
+      expect(systemPopCount, 0);
+
+      // Settings -> Back -> Home
+      await tester.tap(find.text('Settings'));
+      await tester.pumpAndSettle();
+      expect(find.text('Appearance'), findsOneWidget);
+
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      expect(find.text('Universal Downloader'), findsOneWidget);
+      expect(systemPopCount, 0);
+    });
+
+    testWidgets('Back closes open Home dialog and bottom sheet before exiting on clean Home',
+        (WidgetTester tester) async {
+      int systemPopCount = 0;
+      tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+        SystemChannels.platform,
+        (MethodCall methodCall) async {
+          if (methodCall.method == 'SystemNavigator.pop') {
+            systemPopCount++;
+          }
+          return null;
+        },
+      );
+      addTearDown(() {
+        tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+          SystemChannels.platform,
+          null,
+        );
+      });
+
+      await tester.pumpWidget(
+        const ProviderScope(
+          child: UniversalDownloaderApp(),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      // Open platform info dialog on Home
+      await tester.tap(find.text('Instagram'));
+      await tester.pumpAndSettle();
+      expect(find.text(PlatformType.instagramInProgressMessage), findsOneWidget);
+
+      // Back closes dialog, stays on Home
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      expect(find.text(PlatformType.instagramInProgressMessage), findsNothing);
+      expect(find.text('Universal Downloader'), findsOneWidget);
+      expect(systemPopCount, 0);
+
+      // Open Supported Sources bottom sheet on Home
+      await tester.tap(find.text('See all').first);
+      await tester.pumpAndSettle();
+      expect(find.text('Available'), findsWidgets);
+
+      // Back closes bottom sheet, stays on Home
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      expect(find.text('Universal Downloader'), findsOneWidget);
+      expect(systemPopCount, 0);
+
+      // Back on clean Home exits app cleanly
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      expect(systemPopCount, 1);
+      expect(find.text('Universal Downloader'), findsOneWidget);
+    });
   });
 }

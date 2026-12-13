@@ -228,27 +228,37 @@ class _RootNavigationScreenState extends ConsumerState<RootNavigationScreen> {
     final activeCount = tasks.where((t) => t.status.isActive).length;
     final tokens = context.tokens;
 
-    return Scaffold(
-      backgroundColor: tokens.background,
-      body: IndexedStack(
-        index: currentIndex,
-        children: [
-          HomeScreen(
-            isLoading: _isLoading,
-            onAnalyzeUrl: _analyzeUrl,
-          ),
-          const DownloadsScreen(),
-          const LibraryScreen(),
-          const SettingsScreen(),
-        ],
-      ),
-      bottomNavigationBar: _FloatingPillNavBar(
-        currentIndex: currentIndex,
-        activeCount: activeCount,
-        onSelect: (index) {
+    return PopScope(
+      canPop: currentIndex == 0,
+      onPopInvokedWithResult: (didPop, _) {
+        if (didPop) return;
+        if (currentIndex != 0) {
           FocusScope.of(context).unfocus();
-          ref.read(navigationIndexProvider.notifier).setIndex(index);
-        },
+          ref.read(navigationIndexProvider.notifier).setIndex(0);
+        }
+      },
+      child: Scaffold(
+        backgroundColor: tokens.background,
+        body: IndexedStack(
+          index: currentIndex,
+          children: [
+            HomeScreen(
+              isLoading: _isLoading,
+              onAnalyzeUrl: _analyzeUrl,
+            ),
+            const DownloadsScreen(),
+            const LibraryScreen(),
+            const SettingsScreen(),
+          ],
+        ),
+        bottomNavigationBar: _FloatingPillNavBar(
+          currentIndex: currentIndex,
+          activeCount: activeCount,
+          onSelect: (index) {
+            FocusScope.of(context).unfocus();
+            ref.read(navigationIndexProvider.notifier).setIndex(index);
+          },
+        ),
       ),
     );
   }

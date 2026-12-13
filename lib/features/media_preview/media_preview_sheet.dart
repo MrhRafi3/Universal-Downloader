@@ -359,8 +359,7 @@ class _MediaPreviewSheetState extends ConsumerState<MediaPreviewSheet>
                   ),
                 ),
                 const SizedBox(width: AppSpacing.md),
-                SizedBox(
-                  width: 150,
+                IntrinsicWidth(
                   child: AppGradientButton(
                     label: 'Download',
                     icon: Icons.download_rounded,
