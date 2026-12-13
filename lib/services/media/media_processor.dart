@@ -5,7 +5,7 @@ import '../../core/errors/app_exceptions.dart';
 
 class MediaProcessor {
   /// Merges a video stream with a companion audio stream into a final MP4 file.
-  /// Uses stream copy (-c:v copy -c:a aac) for fast lossless merging.
+  /// Uses argument arrays (safe against special characters) and lossless stream copy where compatible.
   Future<File> mergeVideoAudio({
     required String videoPath,
     required String audioPath,
@@ -28,21 +28,29 @@ class MediaProcessor {
 
     final isMp4Output = outputPath.toLowerCase().endsWith('.mp4') ||
         outputPath.toLowerCase().endsWith('.m4v');
-    final isAudioAac = audioPath.toLowerCase().endsWith('.m4a') ||
-        audioPath.toLowerCase().endsWith('.aac');
-    final audioCodecFlag = isAudioAac ? '-c:a copy' : (isMp4Output ? '-c:a aac' : '-c:a copy');
-    final movflags = isMp4Output ? '-movflags +faststart' : '';
+    final isAudioCopyCompatible = audioPath.toLowerCase().endsWith('.m4a') ||
+        audioPath.toLowerCase().endsWith('.aac') ||
+        (!isMp4Output && audioPath.toLowerCase().endsWith('.opus'));
 
-    // Build FFmpeg command for lossless stream merging
-    final command =
-        '-y -i "$videoPath" -i "$audioPath" -c:v copy $audioCodecFlag $movflags "$outputPath"'.replaceAll('  ', ' ').trim();
+    final args = <String>[
+      '-y',
+      '-i',
+      videoPath,
+      '-i',
+      audioPath,
+      '-c:v',
+      'copy',
+      '-c:a',
+      isAudioCopyCompatible ? 'copy' : (isMp4Output ? 'aac' : 'copy'),
+      if (isMp4Output) ...['-movflags', '+faststart'],
+      outputPath,
+    ];
 
     try {
-      final session = await FFmpegKit.execute(command);
+      final session = await FFmpegKit.executeWithArguments(args);
       final returnCode = await session.getReturnCode();
 
       if (ReturnCode.isSuccess(returnCode)) {
-        // Cleanup intermediate temporary files
         try {
           if (await videoFile.exists()) await videoFile.delete();
           if (await audioFile.exists()) await audioFile.delete();
@@ -78,10 +86,18 @@ class MediaProcessor {
       await outputFile.delete();
     }
 
-    final command = '-y -i "$inputPath" -vn -b:a ${bitrateKbps}k "$outputPath"';
+    final args = <String>[
+      '-y',
+      '-i',
+      inputPath,
+      '-vn',
+      '-b:a',
+      '${bitrateKbps}k',
+      outputPath,
+    ];
 
     try {
-      final session = await FFmpegKit.execute(command);
+      final session = await FFmpegKit.executeWithArguments(args);
       final returnCode = await session.getReturnCode();
 
       if (ReturnCode.isSuccess(returnCode)) {
@@ -104,6 +120,6 @@ class MediaProcessor {
     final file = File(filePath);
     if (!await file.exists()) return false;
     final length = await file.length();
-    return length > 1024; // At least 1KB
+    return length > 1024;
   }
 }

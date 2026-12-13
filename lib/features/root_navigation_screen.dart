@@ -4,14 +4,17 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:receive_sharing_intent/receive_sharing_intent.dart';
-import '../core/constants/app_colors.dart';
 import '../core/errors/app_exceptions.dart';
+import '../core/theme/app_tokens.dart';
 import '../models/download_task.dart';
 import '../models/media_format.dart';
 import '../models/media_metadata.dart';
+import '../models/platform_type.dart';
 import '../providers/download_provider.dart';
 import '../providers/navigation_provider.dart';
+import '../providers/settings_provider.dart';
 import '../services/extraction/extractor_registry.dart';
+import '../services/extraction/platform_detector.dart';
 import 'downloads/downloads_screen.dart';
 import 'home/home_screen.dart';
 import 'library/library_screen.dart';
@@ -34,12 +37,12 @@ class _RootNavigationScreenState extends ConsumerState<RootNavigationScreen> {
     super.initState();
     _initShareIntent();
     WidgetsBinding.instance.addPostFrameCallback((_) {
+      ref.read(settingsProvider.notifier).loadSettings();
       ref.read(downloadTasksProvider.notifier).loadFromDatabase();
     });
   }
 
   void _initShareIntent() {
-    // For sharing or opening URLs while app is in memory
     _intentSub = ReceiveSharingIntent.instance.getMediaStream().listen((value) {
       if (value.isNotEmpty) {
         final path = value.first.path;
@@ -49,7 +52,6 @@ class _RootNavigationScreenState extends ConsumerState<RootNavigationScreen> {
       }
     }, onError: (_) {});
 
-    // For sharing or opening URLs when app is launched from closed state
     ReceiveSharingIntent.instance.getInitialMedia().then((value) {
       if (value.isNotEmpty) {
         final path = value.first.path;
@@ -73,6 +75,18 @@ class _RootNavigationScreenState extends ConsumerState<RootNavigationScreen> {
   }
 
   Future<void> _analyzeUrl(String url) async {
+    final platform = PlatformDetector.detectPlatform(url);
+    if (platform != null && platform.isInProgress) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text(PlatformType.instagramInProgressMessage),
+          ),
+        );
+      }
+      return;
+    }
+
     setState(() => _isLoading = true);
     try {
       final registry = ref.read(extractorRegistryProvider);
@@ -96,7 +110,7 @@ class _RootNavigationScreenState extends ConsumerState<RootNavigationScreen> {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             content: Text(e.message),
-            backgroundColor: AppColors.error,
+            backgroundColor: context.tokens.error,
           ),
         );
       }
@@ -105,7 +119,7 @@ class _RootNavigationScreenState extends ConsumerState<RootNavigationScreen> {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             content: Text('Failed to process URL: $e'),
-            backgroundColor: AppColors.error,
+            backgroundColor: context.tokens.error,
           ),
         );
       }
@@ -118,10 +132,14 @@ class _RootNavigationScreenState extends ConsumerState<RootNavigationScreen> {
 
   String _sanitizeFileName(String input) {
     var sanitized = input
+        .replaceAll('..', '_')
         .replaceAll(RegExp(r'[\\/:*?"<>|\x00-\x1F\x7F]'), '_')
         .replaceAll(RegExp(r'\s+'), ' ')
         .trim();
 
+    while (sanitized.startsWith('.') || sanitized.startsWith('_')) {
+      sanitized = sanitized.substring(1).trim();
+    }
     while (sanitized.endsWith('.') || sanitized.endsWith(' ') || sanitized.endsWith('_')) {
       sanitized = sanitized.substring(0, sanitized.length - 1).trim();
     }
@@ -155,22 +173,16 @@ class _RootNavigationScreenState extends ConsumerState<RootNavigationScreen> {
   }
 
   Future<void> _startDownload(MediaMetadata metadata, MediaFormat format) async {
-    Directory downloadDir;
-    try {
-      final extDir = await getExternalStorageDirectory();
-      if (extDir != null && await extDir.exists()) {
-        downloadDir = extDir;
-      } else {
-        downloadDir = await getApplicationDocumentsDirectory();
-      }
-    } catch (_) {
-      downloadDir = await getApplicationDocumentsDirectory();
+    final appDocDir = await getApplicationDocumentsDirectory();
+    final stagingDir = Directory('${appDocDir.path}/staging');
+    if (!await stagingDir.exists()) {
+      await stagingDir.create(recursive: true);
     }
 
     final tempDir = await getTemporaryDirectory();
 
     final sanitizedTitle = _sanitizeFileName(metadata.title);
-    final targetPath = '${downloadDir.path}/$sanitizedTitle.${format.extension}';
+    final targetPath = '${stagingDir.path}/$sanitizedTitle.${format.extension}';
     final finalPath = _getUniqueFilePath(targetPath);
     final tempPath = '${tempDir.path}/${metadata.id}_${DateTime.now().millisecondsSinceEpoch}.${format.extension}.part';
 
@@ -191,15 +203,15 @@ class _RootNavigationScreenState extends ConsumerState<RootNavigationScreen> {
     );
 
     await ref.read(downloadQueueManagerProvider).enqueueTask(task);
-    ref.read(navigationIndexProvider.notifier).setIndex(1); // Switch to downloads tab
+    ref.read(navigationIndexProvider.notifier).setIndex(1);
 
     if (mounted) {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text('Started download: ${metadata.title}'),
+          content: Text('Queued: ${metadata.title}'),
           action: SnackBarAction(
             label: 'View',
-            textColor: AppColors.primaryLight,
+            textColor: context.tokens.primarySoft,
             onPressed: () {
               ref.read(navigationIndexProvider.notifier).setIndex(1);
             },
@@ -214,8 +226,10 @@ class _RootNavigationScreenState extends ConsumerState<RootNavigationScreen> {
     final currentIndex = ref.watch(navigationIndexProvider);
     final tasks = ref.watch(downloadTasksProvider);
     final activeCount = tasks.where((t) => t.status.isActive).length;
+    final tokens = context.tokens;
 
     return Scaffold(
+      backgroundColor: tokens.background,
       body: IndexedStack(
         index: currentIndex,
         children: [
@@ -228,43 +242,186 @@ class _RootNavigationScreenState extends ConsumerState<RootNavigationScreen> {
           const SettingsScreen(),
         ],
       ),
-      bottomNavigationBar: NavigationBar(
-        selectedIndex: currentIndex,
-        onDestinationSelected: (index) {
+      bottomNavigationBar: _FloatingPillNavBar(
+        currentIndex: currentIndex,
+        activeCount: activeCount,
+        onSelect: (index) {
+          FocusScope.of(context).unfocus();
           ref.read(navigationIndexProvider.notifier).setIndex(index);
         },
-        destinations: [
-          const NavigationDestination(
-            icon: Icon(Icons.home_outlined),
-            selectedIcon: Icon(Icons.home_rounded),
-            label: 'Home',
+      ),
+    );
+  }
+}
+
+class _FloatingPillNavBar extends StatelessWidget {
+  final int currentIndex;
+  final int activeCount;
+  final ValueChanged<int> onSelect;
+
+  const _FloatingPillNavBar({
+    required this.currentIndex,
+    required this.activeCount,
+    required this.onSelect,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = context.tokens;
+
+    return SafeArea(
+      top: false,
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(
+          AppSpacing.lg,
+          AppSpacing.xs,
+          AppSpacing.lg,
+          AppSpacing.md,
+        ),
+        child: DecoratedBox(
+          decoration: BoxDecoration(
+            color: tokens.navSurface,
+            borderRadius: BorderRadius.circular(26),
+            border: Border.all(color: tokens.border),
+            boxShadow: [
+              BoxShadow(
+                color: tokens.cardShadow,
+                blurRadius: 24,
+                offset: const Offset(0, 8),
+              ),
+            ],
           ),
-          NavigationDestination(
-            icon: Badge(
-              isLabelVisible: activeCount > 0,
-              label: Text('$activeCount'),
-              backgroundColor: AppColors.primary,
-              child: const Icon(Icons.download_outlined),
+          child: SizedBox(
+            height: 66,
+            child: Row(
+              children: [
+                _NavPillItem(
+                  icon: Icons.home_outlined,
+                  selectedIcon: Icons.home_rounded,
+                  label: 'Home',
+                  isSelected: currentIndex == 0,
+                  onTap: () => onSelect(0),
+                ),
+                _NavPillItem(
+                  icon: Icons.download_outlined,
+                  selectedIcon: Icons.download_rounded,
+                  label: 'Downloads',
+                  isSelected: currentIndex == 1,
+                  badgeCount: activeCount,
+                  onTap: () => onSelect(1),
+                ),
+                _NavPillItem(
+                  icon: Icons.video_library_outlined,
+                  selectedIcon: Icons.video_library_rounded,
+                  label: 'Library',
+                  isSelected: currentIndex == 2,
+                  onTap: () => onSelect(2),
+                ),
+                _NavPillItem(
+                  icon: Icons.settings_outlined,
+                  selectedIcon: Icons.settings_rounded,
+                  label: 'Settings',
+                  isSelected: currentIndex == 3,
+                  onTap: () => onSelect(3),
+                ),
+              ],
             ),
-            selectedIcon: Badge(
-              isLabelVisible: activeCount > 0,
-              label: Text('$activeCount'),
-              backgroundColor: AppColors.primary,
-              child: const Icon(Icons.download_rounded),
-            ),
-            label: 'Downloads',
           ),
-          const NavigationDestination(
-            icon: Icon(Icons.video_library_outlined),
-            selectedIcon: Icon(Icons.video_library_rounded),
-            label: 'Library',
+        ),
+      ),
+    );
+  }
+}
+
+class _NavPillItem extends StatelessWidget {
+  final IconData icon;
+  final IconData selectedIcon;
+  final String label;
+  final bool isSelected;
+  final int badgeCount;
+  final VoidCallback onTap;
+
+  const _NavPillItem({
+    required this.icon,
+    required this.selectedIcon,
+    required this.label,
+    required this.isSelected,
+    this.badgeCount = 0,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = context.tokens;
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+
+    final iconWidget = Icon(
+      isSelected ? selectedIcon : icon,
+      size: 21,
+      color: isSelected
+          ? (isDark ? Colors.white : tokens.primary)
+          : tokens.textMuted,
+    );
+
+    return Expanded(
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(22),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: 7),
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              AnimatedContainer(
+                duration: const Duration(milliseconds: 180),
+                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 4),
+                decoration: BoxDecoration(
+                  borderRadius: BorderRadius.circular(AppRadius.pill),
+                  gradient: isSelected && isDark
+                      ? LinearGradient(
+                          colors: [
+                            tokens.primaryGradientStart,
+                            tokens.primaryGradientEnd,
+                          ],
+                        )
+                      : null,
+                  color: isSelected && !isDark
+                      ? tokens.pillHighlight
+                      : Colors.transparent,
+                  boxShadow: isSelected && isDark
+                      ? [
+                          BoxShadow(
+                            color: tokens.primary.withAlpha(80),
+                            blurRadius: 12,
+                            offset: const Offset(0, 3),
+                          ),
+                        ]
+                      : null,
+                ),
+                child: badgeCount > 0
+                    ? Badge(
+                        label: Text('$badgeCount'),
+                        backgroundColor: tokens.primary,
+                        child: iconWidget,
+                      )
+                    : iconWidget,
+              ),
+              const SizedBox(height: 3),
+              Text(
+                label,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  fontSize: 11.5,
+                  fontWeight: isSelected ? FontWeight.w700 : FontWeight.w500,
+                  color: isSelected
+                      ? (isDark ? Colors.white : tokens.primary)
+                      : tokens.textMuted,
+                ),
+              ),
+            ],
           ),
-          const NavigationDestination(
-            icon: Icon(Icons.settings_outlined),
-            selectedIcon: Icon(Icons.settings_rounded),
-            label: 'Settings',
-          ),
-        ],
+        ),
       ),
     );
   }

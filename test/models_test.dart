@@ -15,11 +15,11 @@ void main() {
     });
 
     test('specific platform display names', () {
+      expect(PlatformType.values.length, 4);
       expect(PlatformType.youtube.displayName, 'YouTube');
+      expect(PlatformType.facebook.displayName, 'Facebook');
       expect(PlatformType.instagram.displayName, 'Instagram');
-      expect(PlatformType.tiktok.displayName, 'TikTok');
-      expect(PlatformType.twitter.displayName, 'X / Twitter');
-      expect(PlatformType.direct.displayName, 'Direct Link');
+      expect(PlatformType.direct.displayName, 'Direct Media');
     });
   });
 
@@ -77,6 +77,23 @@ void main() {
       expect(reconstructed.filesize, original.filesize);
       expect(reconstructed.requiresMuxing, isTrue);
       expect(reconstructed.companionAudioUrl, original.companionAudioUrl);
+    });
+
+    test('toJson and fromJson roundtrip preserves headers and requiresBackendJob', () {
+      const original = MediaFormat(
+        formatId: 'hls_720',
+        qualityLabel: '720p',
+        extension: 'mp4',
+        url: 'https://cdn.example.com/playlist.m3u8',
+        headers: {'Referer': 'https://www.facebook.com/'},
+        requiresBackendJob: true,
+        companionAudioExtension: 'm4a',
+      );
+
+      final reconstructed = MediaFormat.fromJson(original.toJson());
+      expect(reconstructed.headers, {'Referer': 'https://www.facebook.com/'});
+      expect(reconstructed.requiresBackendJob, isTrue);
+      expect(reconstructed.companionAudioExtension, 'm4a');
     });
   });
 

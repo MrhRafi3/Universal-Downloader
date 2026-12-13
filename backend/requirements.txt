@@ -2,6 +2,10 @@ fastapi>=0.115.0
 uvicorn[standard]>=0.30.0
 pydantic>=2.7.0
 yt-dlp>=2024.10.0
+# MIT License — https://github.com/parthmax2/parth-dl
+parth-dl==1.2.1
+# MIT License — https://github.com/instaloader/instaloader
+instaloader==4.16.1
 httpx>=0.27.0
 pytest>=8.0.0
 pytest-asyncio>=0.23.0

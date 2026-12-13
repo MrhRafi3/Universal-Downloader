@@ -1,303 +1,397 @@
+import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import '../../core/constants/app_colors.dart';
+import 'package:path_provider/path_provider.dart';
+import '../../core/theme/app_tokens.dart';
+import '../../models/download_task.dart';
+import '../../providers/download_provider.dart';
 import '../../providers/settings_provider.dart';
 import '../../services/api/backend_api_client.dart';
+import '../../services/native/android_media_scanner.dart';
+import '../../widgets/app_primitives.dart';
 
 class SettingsScreen extends ConsumerWidget {
   const SettingsScreen({super.key});
 
+  String _themeLabel(String mode) {
+    switch (mode) {
+      case 'light':
+        return 'Light';
+      case 'system':
+        return 'System default';
+      case 'dark':
+      default:
+        return 'Dark';
+    }
+  }
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final tokens = context.tokens;
     final settings = ref.watch(settingsProvider);
     final notifier = ref.read(settingsProvider.notifier);
 
     return Scaffold(
+      backgroundColor: tokens.background,
+      extendBodyBehindAppBar: true,
       appBar: AppBar(
         title: const Text('Settings'),
       ),
-      body: ListView(
-        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-        children: [
-          // Section: Extraction Architecture
-          _buildSectionHeader('EXTRACTION ARCHITECTURE'),
-          const SizedBox(height: 8),
-          Material(
-            color: AppColors.surface,
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(16),
-              side: const BorderSide(color: AppColors.border),
-            ),
-            clipBehavior: Clip.antiAlias,
-            child: Column(
+      body: AppAtmosphericBackground(
+        child: SafeArea(
+          child: AppResponsiveContainer(
+            child: ListView(
+              padding: const EdgeInsets.symmetric(
+                horizontal: AppSpacing.lg,
+                vertical: AppSpacing.md,
+              ),
               children: [
-                SwitchListTile(
-                  secondary: const Icon(Icons.cloud_sync_rounded, color: AppColors.primaryLight),
-                  title: const Text('Hybrid Backend Engine (yt-dlp)', style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600)),
-                  subtitle: const Text('Routes extractions through dedicated FastAPI service', style: TextStyle(fontSize: 12, color: AppColors.textMuted)),
-                  value: settings.useBackendExtractor,
-                  activeThumbColor: AppColors.primary,
-                  onChanged: notifier.toggleBackendExtractor,
+                const AppSectionHeader(
+                  title: 'Appearance',
+                  icon: Icons.palette_outlined,
                 ),
-                if (settings.useBackendExtractor) ...[
-                  const Divider(height: 1),
+            const SizedBox(height: AppSpacing.sm),
+            AppSurfaceCard(
+              child: ListTile(
+                leading: Icon(Icons.palette_outlined, color: tokens.primarySoft),
+                title: Text('Theme', style: context.textTheme.titleSmall),
+                subtitle: Text(
+                  _themeLabel(settings.themeMode),
+                  style: context.textTheme.bodySmall?.copyWith(color: tokens.textMuted),
+                ),
+                trailing: Icon(Icons.chevron_right_rounded, color: tokens.textMuted),
+                onTap: () => _showThemeDialog(context, settings.themeMode, notifier.setThemeMode),
+              ),
+            ),
+
+            const SizedBox(height: AppSpacing.xl),
+
+            const AppSectionHeader(
+              title: 'Downloads',
+              icon: Icons.download_rounded,
+            ),
+            const SizedBox(height: AppSpacing.sm),
+            AppSurfaceCard(
+              child: Column(
+                children: [
                   ListTile(
-                    leading: const Icon(Icons.dns_rounded, color: AppColors.secondaryLight),
-                    title: const Text('Backend API URL', style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600)),
-                    subtitle: Text(settings.backendApiUrl, style: const TextStyle(fontSize: 12, color: AppColors.textMuted)),
-                    trailing: const Icon(Icons.edit_rounded, size: 20, color: AppColors.textMuted),
-                    onTap: () => _showBackendUrlDialog(context, settings.backendApiUrl, notifier.setBackendApiUrl),
+                    leading: Icon(Icons.hd_outlined, color: tokens.primarySoft),
+                    title: Text('Preferred Video Quality', style: context.textTheme.titleSmall),
+                    subtitle: Text(
+                      settings.defaultVideoQuality,
+                      style: context.textTheme.bodySmall?.copyWith(color: tokens.textMuted),
+                    ),
+                    trailing: Icon(Icons.chevron_right_rounded, color: tokens.textMuted),
+                    onTap: () => _showQualityDialog(
+                      context,
+                      settings.defaultVideoQuality,
+                      notifier.setVideoQuality,
+                    ),
                   ),
                   const Divider(height: 1),
                   ListTile(
-                    leading: const Icon(Icons.network_check_rounded, color: AppColors.accent),
-                    title: const Text('Test Connection', style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600)),
-                    subtitle: const Text('Ping backend /health endpoint', style: TextStyle(fontSize: 12, color: AppColors.textMuted)),
+                    leading: Icon(Icons.audiotrack_outlined, color: tokens.textSecondary),
+                    title: Text('Preferred Audio Format', style: context.textTheme.titleSmall),
+                    subtitle: Text(
+                      settings.defaultAudioFormat.toUpperCase(),
+                      style: context.textTheme.bodySmall?.copyWith(color: tokens.textMuted),
+                    ),
+                    trailing: Icon(Icons.chevron_right_rounded, color: tokens.textMuted),
+                    onTap: () => _showAudioFormatDialog(
+                      context,
+                      settings.defaultAudioFormat,
+                      notifier.setAudioFormat,
+                    ),
+                  ),
+                  const Divider(height: 1),
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(
+                      AppSpacing.lg,
+                      AppSpacing.md,
+                      AppSpacing.lg,
+                      AppSpacing.sm,
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(
+                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                          children: [
+                            Row(
+                              children: [
+                                Icon(Icons.speed_rounded, size: 20, color: tokens.primarySoft),
+                                const SizedBox(width: AppSpacing.md),
+                                Text(
+                                  'Max Simultaneous Downloads',
+                                  style: context.textTheme.titleSmall,
+                                ),
+                              ],
+                            ),
+                            AppStatusPill(
+                              label: '${settings.maxConcurrentDownloads}',
+                              color: tokens.primary,
+                            ),
+                          ],
+                        ),
+                        Slider(
+                          value: settings.maxConcurrentDownloads.toDouble(),
+                          min: 1,
+                          max: 5,
+                          divisions: 4,
+                          activeColor: tokens.primary,
+                          inactiveColor: tokens.surfaceSubtle,
+                          onChanged: (val) => notifier.setMaxConcurrentDownloads(val.toInt()),
+                        ),
+                      ],
+                    ),
+                  ),
+                  const Divider(height: 1),
+                  SwitchListTile(
+                    secondary: Icon(Icons.wifi_rounded, color: tokens.textSecondary),
+                    title: Text('Download over Wi-Fi only', style: context.textTheme.titleSmall),
+                    subtitle: Text(
+                      'Pauses queued downloads when on mobile data',
+                      style: context.textTheme.bodySmall?.copyWith(color: tokens.textMuted),
+                    ),
+                    value: settings.wifiOnly,
+                    activeThumbColor: tokens.primary,
+                    onChanged: notifier.toggleWifiOnly,
+                  ),
+                  const Divider(height: 1),
+                  SwitchListTile(
+                    secondary: Icon(Icons.content_paste_search_rounded, color: tokens.textSecondary),
+                    title: Text('Auto-detect copied links', style: context.textTheme.titleSmall),
+                    subtitle: Text(
+                      'Show quick analyze banner for copied media URLs',
+                      style: context.textTheme.bodySmall?.copyWith(color: tokens.textMuted),
+                    ),
+                    value: settings.clipboardAutoDetect,
+                    activeThumbColor: tokens.primary,
+                    onChanged: notifier.toggleClipboardAutoDetect,
+                  ),
+                ],
+              ),
+            ),
+
+            const SizedBox(height: AppSpacing.xl),
+
+            const AppSectionHeader(
+              title: 'Storage & Maintenance',
+              icon: Icons.folder_outlined,
+            ),
+            const SizedBox(height: AppSpacing.sm),
+            AppSurfaceCard(
+              child: Column(
+                children: [
+                  ListTile(
+                    leading: Icon(Icons.folder_outlined, color: tokens.textSecondary),
+                    title: Text('Download Folder', style: context.textTheme.titleSmall),
+                    subtitle: Text(
+                      'Downloads/UniversalDownloader',
+                      style: context.textTheme.bodySmall?.copyWith(color: tokens.textMuted),
+                    ),
+                  ),
+                  const Divider(height: 1),
+                  ListTile(
+                    leading: Icon(Icons.cleaning_services_outlined, color: tokens.warning),
+                    title: Text('Clean Temporary Cache', style: context.textTheme.titleSmall),
+                    subtitle: Text(
+                      'Remove incomplete .part and intermediate files',
+                      style: context.textTheme.bodySmall?.copyWith(color: tokens.textMuted),
+                    ),
                     trailing: TextButton(
-                      onPressed: () => _testBackendConnection(context, settings.backendApiUrl),
-                      child: const Text('Test', style: TextStyle(color: AppColors.primaryLight, fontWeight: FontWeight.bold)),
+                      onPressed: () => _cleanTemporaryCache(context, ref),
+                      child: Text('Clean', style: TextStyle(color: tokens.warning)),
                     ),
                   ),
                 ],
-              ],
+              ),
             ),
-          ),
 
-          const SizedBox(height: 20),
+            const SizedBox(height: AppSpacing.xl),
 
-          // Section: Download Preferences
-          _buildSectionHeader('DOWNLOAD PREFERENCES'),
-          const SizedBox(height: 8),
-          Material(
-            color: AppColors.surface,
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(16),
-              side: const BorderSide(color: AppColors.border),
+            const AppSectionHeader(
+              title: 'Advanced',
+              icon: Icons.tune_rounded,
             ),
-            clipBehavior: Clip.antiAlias,
-            child: Column(
-              children: [
-                // Video Quality
-                ListTile(
-                  leading: const Icon(Icons.hd_outlined, color: AppColors.primaryLight),
-                  title: const Text('Preferred Video Quality', style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600)),
-                  subtitle: Text(settings.defaultVideoQuality, style: const TextStyle(fontSize: 12, color: AppColors.textMuted)),
-                  trailing: const Icon(Icons.chevron_right_rounded, color: AppColors.textMuted),
-                  onTap: () {
-                    _showQualityDialog(context, settings.defaultVideoQuality, notifier.setVideoQuality);
-                  },
+            const SizedBox(height: AppSpacing.sm),
+            AppSurfaceCard(
+              child: Theme(
+                data: Theme.of(context).copyWith(dividerColor: Colors.transparent),
+                child: ExpansionTile(
+                  leading: Icon(Icons.tune_rounded, color: tokens.textSecondary),
+                  title: Text('Server & Developer Options', style: context.textTheme.titleSmall),
+                  subtitle: Text(
+                    'Optional server endpoint and connectivity diagnostics',
+                    style: context.textTheme.bodySmall?.copyWith(color: tokens.textMuted),
+                  ),
+                  children: [
+                    const Divider(height: 1),
+                    ListTile(
+                      leading: Icon(Icons.dns_outlined, color: tokens.textSecondary),
+                      title: Text('Download Server URL', style: context.textTheme.titleSmall),
+                      subtitle: Text(
+                        settings.backendApiUrl,
+                        style: context.textTheme.bodySmall?.copyWith(color: tokens.textMuted),
+                      ),
+                      trailing: Icon(Icons.edit_outlined, size: 19, color: tokens.textMuted),
+                      onTap: () => _showBackendUrlDialog(
+                        context,
+                        settings.backendApiUrl,
+                        notifier.setBackendApiUrl,
+                      ),
+                    ),
+                    const Divider(height: 1),
+                    ListTile(
+                      leading: Icon(Icons.network_check_rounded, color: tokens.info),
+                      title: Text('Check Server Connection', style: context.textTheme.titleSmall),
+                      trailing: TextButton(
+                        onPressed: () => _testBackendConnection(context, settings.backendApiUrl),
+                        child: const Text('Check'),
+                      ),
+                    ),
+                    const Divider(height: 1),
+                    SwitchListTile(
+                      secondary: Icon(Icons.cloud_sync_outlined, color: tokens.primarySoft),
+                      title: Text(
+                        'Prefer Server for All Platforms',
+                        style: context.textTheme.titleSmall,
+                      ),
+                      subtitle: Text(
+                        'Enable to prefer the optional server for YouTube & Facebook (Instagram is currently in beta)',
+                        style: context.textTheme.bodySmall?.copyWith(color: tokens.textMuted),
+                      ),
+                      value: settings.useBackendExtractor,
+                      activeThumbColor: tokens.primary,
+                      onChanged: notifier.toggleBackendExtractor,
+                    ),
+                  ],
                 ),
-                const Divider(height: 1),
+              ),
+            ),
 
-                // Audio Format
-                ListTile(
-                  leading: const Icon(Icons.audiotrack_outlined, color: AppColors.secondaryLight),
-                  title: const Text('Preferred Audio Format', style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600)),
-                  subtitle: Text(settings.defaultAudioFormat.toUpperCase(), style: const TextStyle(fontSize: 12, color: AppColors.textMuted)),
-                  trailing: const Icon(Icons.chevron_right_rounded, color: AppColors.textMuted),
-                  onTap: () {
-                    _showAudioFormatDialog(context, settings.defaultAudioFormat, notifier.setAudioFormat);
-                  },
-                ),
-                const Divider(height: 1),
+            const SizedBox(height: AppSpacing.xl),
 
-                // Max Concurrent Downloads
-                Padding(
-                  padding: const EdgeInsets.all(16.0),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
+            const AppSectionHeader(
+              title: 'About Application',
+              icon: Icons.info_outline_rounded,
+            ),
+            const SizedBox(height: AppSpacing.sm),
+            AppSurfaceCard(
+              padding: const EdgeInsets.all(AppSpacing.lg),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
                     children: [
-                      Row(
-                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                        children: [
-                          const Row(
-                            children: [
-                              Icon(Icons.speed_rounded, size: 20, color: AppColors.primaryLight),
-                              SizedBox(width: 12),
-                              Text('Max Simultaneous Downloads', style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600)),
-                            ],
-                          ),
-                          Container(
-                            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                            decoration: BoxDecoration(
-                              color: AppColors.primary.withAlpha(40),
-                              borderRadius: BorderRadius.circular(8),
-                            ),
-                            child: Text(
-                              '${settings.maxConcurrentDownloads}',
-                              style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: AppColors.primaryLight),
-                            ),
-                          ),
-                        ],
-                      ),
-                      Slider(
-                        value: settings.maxConcurrentDownloads.toDouble(),
-                        min: 1,
-                        max: 5,
-                        divisions: 4,
-                        activeColor: AppColors.primary,
-                        inactiveColor: AppColors.surfaceHighlight,
-                        onChanged: (val) => notifier.setMaxConcurrentDownloads(val.toInt()),
-                      ),
+                      Icon(Icons.info_outline_rounded, size: 20, color: tokens.primarySoft),
+                      const SizedBox(width: AppSpacing.sm),
+                      Text('Universal Downloader v1.0.0', style: context.textTheme.titleSmall),
                     ],
                   ),
-                ),
-              ],
-            ),
-          ),
-
-          const SizedBox(height: 20),
-
-          // Section: Network & Clipboard
-          _buildSectionHeader('AUTOMATION & NETWORK'),
-          const SizedBox(height: 8),
-          Material(
-            color: AppColors.surface,
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(16),
-              side: const BorderSide(color: AppColors.border),
-            ),
-            clipBehavior: Clip.antiAlias,
-            child: Column(
-              children: [
-                SwitchListTile(
-                  secondary: const Icon(Icons.wifi_rounded, color: AppColors.textSecondary),
-                  title: const Text('Download over Wi-Fi only', style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600)),
-                  subtitle: const Text('Avoid mobile data consumption', style: TextStyle(fontSize: 12, color: AppColors.textMuted)),
-                  value: settings.wifiOnly,
-                  activeThumbColor: AppColors.primary,
-                  onChanged: notifier.toggleWifiOnly,
-                ),
-                const Divider(height: 1),
-                SwitchListTile(
-                  secondary: const Icon(Icons.content_paste_search_rounded, color: AppColors.textSecondary),
-                  title: const Text('Auto-detect copied links', style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600)),
-                  subtitle: const Text('Suggest download when app opens', style: TextStyle(fontSize: 12, color: AppColors.textMuted)),
-                  value: settings.clipboardAutoDetect,
-                  activeThumbColor: AppColors.primary,
-                  onChanged: notifier.toggleClipboardAutoDetect,
-                ),
-              ],
-            ),
-          ),
-
-          const SizedBox(height: 20),
-
-          // Section: Storage & Maintenance
-          _buildSectionHeader('STORAGE & MAINTENANCE'),
-          const SizedBox(height: 8),
-          Material(
-            color: AppColors.surface,
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(16),
-              side: const BorderSide(color: AppColors.border),
-            ),
-            clipBehavior: Clip.antiAlias,
-            child: Column(
-              children: [
-                ListTile(
-                  leading: const Icon(Icons.cleaning_services_rounded, color: AppColors.warning),
-                  title: const Text('Clean Temporary Cache', style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600)),
-                  subtitle: const Text('Remove incomplete chunks and intermediate files', style: TextStyle(fontSize: 12, color: AppColors.textMuted)),
-                  trailing: TextButton(
-                    onPressed: () {
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        const SnackBar(content: Text('Temporary cache cleared successfully')),
-                      );
-                    },
-                    child: const Text('Clean', style: TextStyle(color: AppColors.warning)),
+                  const SizedBox(height: AppSpacing.sm),
+                  Text(
+                    'Media downloader for YouTube, Facebook, Instagram, and direct media links.',
+                    style: context.textTheme.bodySmall?.copyWith(height: 1.45),
                   ),
-                ),
-              ],
-            ),
-          ),
-
-          const SizedBox(height: 20),
-
-          // Section: About
-          _buildSectionHeader('ABOUT APPLICATION'),
-          const SizedBox(height: 8),
-          Container(
-            padding: const EdgeInsets.all(16),
-            decoration: BoxDecoration(
-              color: AppColors.surface,
-              borderRadius: BorderRadius.circular(16),
-              border: Border.all(color: AppColors.border),
-            ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                const Row(
-                  children: [
-                    Icon(Icons.info_outline_rounded, size: 20, color: AppColors.primaryLight),
-                    SizedBox(width: 10),
-                    Text(
-                      'Universal Downloader v1.0.0',
-                      style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700, color: AppColors.textPrimary),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 8),
-                const Text(
-                  'Educational & personal media extraction utility powered by Flutter, embedded FFmpeg, Dio, and Dart extraction adapters.',
-                  style: TextStyle(fontSize: 12, color: AppColors.textSecondary, height: 1.4),
-                ),
-                const SizedBox(height: 12),
-                Row(
-                  children: [
-                    Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                      decoration: BoxDecoration(
-                        color: AppColors.surfaceElevated,
-                        borderRadius: BorderRadius.circular(6),
-                      ),
-                      child: const Text(
-                        'Embedded FFmpeg',
-                        style: TextStyle(fontSize: 10, fontWeight: FontWeight.w600, color: AppColors.secondaryLight),
+                  const SizedBox(height: AppSpacing.md),
+                  const Divider(height: 1),
+                  const SizedBox(height: AppSpacing.md),
+                  Row(
+                    children: [
+                      Text('Developer: ', style: context.textTheme.bodySmall?.copyWith(color: tokens.textMuted)),
+                      Text('Rafi', style: context.textTheme.titleSmall?.copyWith(fontSize: 12.5)),
+                    ],
+                  ),
+                  const SizedBox(height: 6),
+                  InkWell(
+                    onTap: () => AndroidMediaScanner.openExternalUrl('https://github.com/MrhRafi3'),
+                    borderRadius: BorderRadius.circular(AppRadius.sm),
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 2),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Text(
+                            'GitHub: ',
+                            style: context.textTheme.bodySmall?.copyWith(color: tokens.textMuted),
+                          ),
+                          Text(
+                            'https://github.com/MrhRafi3',
+                            style: TextStyle(
+                              fontSize: 12,
+                              fontWeight: FontWeight.w500,
+                              color: tokens.primarySoft,
+                              decoration: TextDecoration.underline,
+                            ),
+                          ),
+                          const SizedBox(width: 4),
+                          Icon(Icons.open_in_new_rounded, size: 13, color: tokens.primarySoft),
+                        ],
                       ),
                     ),
-                    const SizedBox(width: 8),
-                    Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                      decoration: BoxDecoration(
-                        color: AppColors.surfaceElevated,
-                        borderRadius: BorderRadius.circular(6),
-                      ),
-                      child: const Text(
-                        'Material 3 Dark',
-                        style: TextStyle(fontSize: 10, fontWeight: FontWeight.w600, color: AppColors.primaryLight),
-                      ),
-                    ),
-                  ],
-                ),
-              ],
+                  ),
+                ],
+              ),
             ),
-          ),
 
-          const SizedBox(height: 32),
-        ],
+            const SizedBox(height: AppSpacing.xxxl),
+          ],
+        ),
       ),
-    );
+    ),
+  ),
+);
   }
 
-  Widget _buildSectionHeader(String title) {
-    return Text(
-      title,
-      style: const TextStyle(
-        fontSize: 11,
-        fontWeight: FontWeight.w700,
-        letterSpacing: 0.8,
-        color: AppColors.textMuted,
+  void _showThemeDialog(BuildContext context, String current, ValueChanged<String> onSelect) {
+    final tokens = context.tokens;
+    const options = [
+      ('dark', 'Dark'),
+      ('light', 'Light'),
+      ('system', 'System default'),
+    ];
+    showDialog(
+      context: context,
+      builder: (ctx) => SimpleDialog(
+        title: Text('Theme', style: context.textTheme.titleMedium),
+        children: options.map((opt) {
+          final isSelected = current == opt.$1;
+          return SimpleDialogOption(
+            onPressed: () {
+              onSelect(opt.$1);
+              Navigator.pop(ctx);
+            },
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                Text(
+                  opt.$2,
+                  style: TextStyle(color: isSelected ? tokens.primarySoft : tokens.textPrimary),
+                ),
+                if (isSelected) Icon(Icons.check_rounded, size: 18, color: tokens.primarySoft),
+              ],
+            ),
+          );
+        }).toList(),
       ),
     );
   }
 
   void _showQualityDialog(BuildContext context, String current, ValueChanged<String> onSelect) {
-    final qualities = ['2160p (4K)', '1440p (2K)', '1080p (Full HD)', '720p (HD)', '480p (SD)', 'Best Available'];
+    final tokens = context.tokens;
+    final qualities = [
+      '2160p (4K)',
+      '1440p (2K)',
+      '1080p (Full HD)',
+      '720p (HD)',
+      '480p (SD)',
+      'Best Available',
+    ];
     showDialog(
       context: context,
       builder: (ctx) => SimpleDialog(
-        title: const Text('Default Video Quality', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700)),
+        title: Text('Preferred Video Quality', style: context.textTheme.titleMedium),
         children: qualities.map((q) {
           final isSelected = current == q || (current == '1080p' && q.contains('1080p'));
           return SimpleDialogOption(
@@ -308,8 +402,11 @@ class SettingsScreen extends ConsumerWidget {
             child: Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
-                Text(q, style: TextStyle(color: isSelected ? AppColors.primaryLight : AppColors.textPrimary)),
-                if (isSelected) const Icon(Icons.check_rounded, size: 18, color: AppColors.primaryLight),
+                Text(
+                  q,
+                  style: TextStyle(color: isSelected ? tokens.primarySoft : tokens.textPrimary),
+                ),
+                if (isSelected) Icon(Icons.check_rounded, size: 18, color: tokens.primarySoft),
               ],
             ),
           );
@@ -319,11 +416,12 @@ class SettingsScreen extends ConsumerWidget {
   }
 
   void _showAudioFormatDialog(BuildContext context, String current, ValueChanged<String> onSelect) {
+    final tokens = context.tokens;
     final formats = ['mp3', 'm4a', 'original'];
     showDialog(
       context: context,
       builder: (ctx) => SimpleDialog(
-        title: const Text('Default Audio Format', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700)),
+        title: Text('Preferred Audio Format', style: context.textTheme.titleMedium),
         children: formats.map((f) {
           final isSelected = current.toLowerCase() == f.toLowerCase();
           return SimpleDialogOption(
@@ -334,8 +432,11 @@ class SettingsScreen extends ConsumerWidget {
             child: Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
-                Text(f.toUpperCase(), style: TextStyle(color: isSelected ? AppColors.secondaryLight : AppColors.textPrimary)),
-                if (isSelected) const Icon(Icons.check_rounded, size: 18, color: AppColors.secondaryLight),
+                Text(
+                  f.toUpperCase(),
+                  style: TextStyle(color: isSelected ? tokens.primarySoft : tokens.textPrimary),
+                ),
+                if (isSelected) Icon(Icons.check_rounded, size: 18, color: tokens.primarySoft),
               ],
             ),
           );
@@ -349,40 +450,33 @@ class SettingsScreen extends ConsumerWidget {
     showDialog(
       context: context,
       builder: (ctx) => AlertDialog(
-        backgroundColor: AppColors.surface,
-        title: const Text('Backend API Endpoint', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700)),
+        title: Text('Backend API Endpoint', style: context.textTheme.titleMedium),
         content: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            const Text(
+            Text(
               'Enter the URL of your FastAPI extractor backend.\n(e.g., http://10.0.2.2:8000 for emulator or LAN IP for physical device)',
-              style: TextStyle(fontSize: 12, color: AppColors.textMuted),
+              style: context.textTheme.bodySmall?.copyWith(color: context.tokens.textMuted),
             ),
-            const SizedBox(height: 12),
+            const SizedBox(height: AppSpacing.md),
             TextField(
               controller: controller,
-              decoration: InputDecoration(
-                filled: true,
-                fillColor: AppColors.surfaceElevated,
-                border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
-                hintText: 'http://10.0.2.2:8000',
-              ),
-              style: const TextStyle(fontSize: 13),
+              keyboardType: TextInputType.url,
+              decoration: const InputDecoration(hintText: 'http://10.0.2.2:8000'),
             ),
           ],
         ),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(ctx),
-            child: const Text('Cancel', style: TextStyle(color: AppColors.textMuted)),
+            child: const Text('Cancel'),
           ),
           ElevatedButton(
             onPressed: () {
               onSave(controller.text.trim());
               Navigator.pop(ctx);
             },
-            style: ElevatedButton.styleFrom(backgroundColor: AppColors.primary),
             child: const Text('Save'),
           ),
         ],
@@ -391,6 +485,7 @@ class SettingsScreen extends ConsumerWidget {
   }
 
   Future<void> _testBackendConnection(BuildContext context, String url) async {
+    final tokens = context.tokens;
     ScaffoldMessenger.of(context).showSnackBar(
       const SnackBar(
         content: Text('Testing connection to backend service...'),
@@ -406,18 +501,61 @@ class SettingsScreen extends ConsumerWidget {
         final version = health['ytdlp_version'] ?? 'unknown';
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            content: Text('Backend Connected! yt-dlp v$version'),
-            backgroundColor: AppColors.success,
+            content: Text('Backend Connected (yt-dlp v$version)'),
+            backgroundColor: tokens.success,
           ),
         );
       } else {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            content: Text('Cannot connect to backend at $url. Ensure server is started.'),
-            backgroundColor: AppColors.error,
+            content: Text('Cannot connect to backend at $url'),
+            backgroundColor: tokens.error,
           ),
         );
       }
+    }
+  }
+
+  Future<void> _cleanTemporaryCache(BuildContext context, WidgetRef ref) async {
+    final activeTasks = ref
+        .read(downloadTasksProvider)
+        .where((t) =>
+            t.status == DownloadStatus.downloading || t.status == DownloadStatus.processing)
+        .map((t) => t.tempPath)
+        .toSet();
+
+    int deletedCount = 0;
+    int reclaimedBytes = 0;
+
+    try {
+      final tempDir = await getTemporaryDirectory();
+      if (await tempDir.exists()) {
+        await for (final entity in tempDir.list()) {
+          if (entity is File) {
+            final path = entity.path;
+            final isDownloaderTemp = path.endsWith('.part') ||
+                path.endsWith('.tmp') ||
+                path.contains('_video.') ||
+                path.contains('_audio.');
+            final isInUse = activeTasks.any((active) => path.startsWith(active));
+            if (isDownloaderTemp && !isInUse) {
+              try {
+                reclaimedBytes += await entity.length();
+                await entity.delete();
+                deletedCount++;
+              } catch (_) {}
+            }
+          }
+        }
+      }
+    } catch (_) {}
+
+    if (context.mounted) {
+      final mb = (reclaimedBytes / (1024 * 1024)).toStringAsFixed(1);
+      final msg = deletedCount == 0
+          ? 'Temporary cache is already clean'
+          : 'Cleared $deletedCount temporary file(s) ($mb MB freed)';
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(msg)));
     }
   }
 }

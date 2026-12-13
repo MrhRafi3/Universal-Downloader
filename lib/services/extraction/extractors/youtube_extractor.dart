@@ -6,6 +6,7 @@ import '../../../models/platform_type.dart';
 import 'base_extractor.dart';
 
 class YouTubeExtractor implements BaseExtractor {
+  static final RegExp _videoIdPattern = RegExp(r'^[A-Za-z0-9_-]{11}$');
   final yt.YoutubeExplode _ytClient;
 
   YouTubeExtractor({yt.YoutubeExplode? client})
@@ -20,10 +21,66 @@ class YouTubeExtractor implements BaseExtractor {
     return host.contains('youtube.com') || host.contains('youtu.be');
   }
 
+  /// Extracts and validates an 11-character YouTube video ID from standard watch,
+  /// Shorts, youtu.be, embed, or live URLs (ignoring tracking query parameters
+  /// such as `si`, `feature`, `utm_*`, etc.).
+  static String? extractVideoId(String rawUrlOrId) {
+    final trimmed = rawUrlOrId.trim();
+    if (_videoIdPattern.hasMatch(trimmed)) {
+      return trimmed;
+    }
+
+    final uri = Uri.tryParse(trimmed);
+    if (uri == null || !uri.hasAuthority) return null;
+
+    final host = uri.host.toLowerCase();
+    final isYouTubeHost = host == 'youtu.be' ||
+        host.endsWith('.youtu.be') ||
+        host == 'youtube.com' ||
+        host.endsWith('.youtube.com');
+    if (!isYouTubeHost) return null;
+
+    String? candidate;
+    final segments = uri.pathSegments.where((s) => s.isNotEmpty).toList();
+
+    if (host == 'youtu.be' || host.endsWith('.youtu.be')) {
+      if (segments.isNotEmpty) {
+        candidate = segments.first;
+      }
+    } else {
+      final vParam = uri.queryParameters['v']?.trim();
+      if (vParam != null && vParam.isNotEmpty) {
+        candidate = vParam;
+      } else if (segments.length >= 2 &&
+          (segments[0] == 'shorts' ||
+              segments[0] == 'embed' ||
+              segments[0] == 'live' ||
+              segments[0] == 'v')) {
+        candidate = segments[1];
+      }
+    }
+
+    if (candidate != null && _videoIdPattern.hasMatch(candidate)) {
+      return candidate;
+    }
+    return null;
+  }
+
+  /// Resolves a validated [yt.VideoId] or throws [UnsupportedUrlException].
+  static yt.VideoId resolveVideoId(String rawUrlOrId) {
+    final id = extractVideoId(rawUrlOrId);
+    if (id == null) {
+      throw const UnsupportedUrlException(
+        'Invalid YouTube video URL or video ID.',
+      );
+    }
+    return yt.VideoId(id);
+  }
+
   @override
   Future<MediaMetadata> extract(Uri uri) async {
     try {
-      final videoId = yt.VideoId(uri.toString());
+      final videoId = resolveVideoId(uri.toString());
       final video = await _ytClient.videos.get(videoId);
       final manifest = await _ytClient.videos.streamsClient.getManifest(videoId);
 
@@ -37,6 +94,9 @@ class YouTubeExtractor implements BaseExtractor {
           : (manifest.audioOnly.isNotEmpty ? manifest.audioOnly.withHighestBitrate() : null);
 
       final bestAudioUrl = bestAudioStream?.url.toString();
+      final bestAudioExt = bestAudioStream == null
+          ? null
+          : (bestAudioStream.container.name == 'webm' ? 'opus' : 'm4a');
 
       // 1. Process Muxed Streams (Audio + Video combined, usually up to 720p)
       for (final stream in manifest.muxed) {
@@ -106,6 +166,7 @@ class YouTubeExtractor implements BaseExtractor {
             url: stream.url.toString(),
             requiresMuxing: true,
             companionAudioUrl: bestAudioUrl,
+            companionAudioExtension: bestAudioExt,
           ),
         );
       }
@@ -138,7 +199,7 @@ class YouTubeExtractor implements BaseExtractor {
 
       return MediaMetadata(
         id: video.id.value,
-        originalUrl: uri.toString(),
+        originalUrl: 'https://www.youtube.com/watch?v=${video.id.value}',
         title: video.title,
         platform: PlatformType.youtube,
         thumbnailUrl: video.thumbnails.highResUrl,
@@ -163,8 +224,14 @@ class YouTubeExtractor implements BaseExtractor {
   /// Refreshes the signed stream URL for a YouTube format before starting download,
   /// preventing HTTP 403 Forbidden caused by expired or stale playback signatures.
   Future<MediaFormat> refreshFormat(String videoUrl, MediaFormat oldFormat) async {
+    if (!oldFormat.formatId.startsWith('muxed_') &&
+        !oldFormat.formatId.startsWith('video_only_') &&
+        !oldFormat.formatId.startsWith('audio_')) {
+      return oldFormat;
+    }
+
     try {
-      final videoId = yt.VideoId(videoUrl);
+      final videoId = resolveVideoId(videoUrl);
       final manifest = await _ytClient.videos.streamsClient.getManifest(videoId);
 
       final m4aStreams = manifest.audioOnly.where((s) => s.container.name == 'mp4');
@@ -172,6 +239,9 @@ class YouTubeExtractor implements BaseExtractor {
           ? m4aStreams.withHighestBitrate()
           : (manifest.audioOnly.isNotEmpty ? manifest.audioOnly.withHighestBitrate() : null);
       final bestAudioUrl = bestAudioStream?.url.toString();
+      final bestAudioExt = bestAudioStream == null
+          ? null
+          : (bestAudioStream.container.name == 'webm' ? 'opus' : 'm4a');
 
       // Audio-only format
       if (oldFormat.isAudioOnly) {
@@ -223,6 +293,7 @@ class YouTubeExtractor implements BaseExtractor {
         return oldFormat.copyWith(
           url: matchedVideo.url.toString(),
           companionAudioUrl: bestAudioUrl,
+          companionAudioExtension: bestAudioExt,
           filesize: matchedVideo.size.totalBytes + (bestAudioStream?.size.totalBytes ?? 0),
         );
       }
@@ -231,6 +302,57 @@ class YouTubeExtractor implements BaseExtractor {
     } catch (_) {
       return oldFormat;
     }
+  }
+
+  /// Resolves the live [yt.StreamInfo] and opens a byte stream using youtube_explode_dart's
+  /// own authenticated/client-matched HTTP pipeline to avoid 403 Forbidden from mismatched headers.
+  Future<({Stream<List<int>> stream, int totalBytes})> openStream(
+    String videoUrl,
+    MediaFormat format, {
+    bool isAudioStream = false,
+  }) async {
+    final videoId = resolveVideoId(videoUrl);
+    final manifest = await _ytClient.videos.streamsClient.getManifest(videoId);
+
+    late yt.StreamInfo streamInfo;
+    if (isAudioStream || format.isAudioOnly) {
+      final tagStr = format.formatId.replaceFirst('audio_', '');
+      final tag = int.tryParse(tagStr);
+      if (!isAudioStream && tag != null && manifest.audioOnly.any((s) => s.tag == tag)) {
+        streamInfo = manifest.audioOnly.firstWhere((s) => s.tag == tag);
+      } else {
+        final m4aStreams = manifest.audioOnly.where((s) => s.container.name == 'mp4');
+        streamInfo = m4aStreams.isNotEmpty
+            ? m4aStreams.withHighestBitrate()
+            : manifest.audioOnly.withHighestBitrate();
+      }
+    } else if (!format.requiresMuxing) {
+      final tagStr = format.formatId.replaceFirst('muxed_', '');
+      final tag = int.tryParse(tagStr);
+      if (tag != null && manifest.muxed.any((s) => s.tag == tag)) {
+        streamInfo = manifest.muxed.firstWhere((s) => s.tag == tag);
+      } else {
+        streamInfo = manifest.muxed.withHighestBitrate();
+      }
+    } else {
+      final tagStr = format.formatId.replaceFirst('video_only_', '');
+      final tag = int.tryParse(tagStr);
+      if (tag != null && manifest.videoOnly.any((s) => s.tag == tag)) {
+        streamInfo = manifest.videoOnly.firstWhere((s) => s.tag == tag);
+      } else if (format.height != null &&
+          manifest.videoOnly.any((s) => s.videoResolution.height == format.height)) {
+        streamInfo = manifest.videoOnly.firstWhere(
+          (s) => s.videoResolution.height == format.height,
+        );
+      } else {
+        streamInfo = manifest.videoOnly.withHighestBitrate();
+      }
+    }
+
+    return (
+      stream: _ytClient.videos.streamsClient.get(streamInfo),
+      totalBytes: streamInfo.size.totalBytes,
+    );
   }
 
   void close() {

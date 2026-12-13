@@ -21,11 +21,17 @@ void main() {
     });
   });
 
-  group('PlatformDetector Platform Recognition', () {
+  group('PlatformDetector Platform Recognition (Strict Scope)', () {
     test('detects YouTube urls', () {
       expect(PlatformDetector.detectPlatform('https://www.youtube.com/watch?v=dQw4w9WgXcQ'), PlatformType.youtube);
       expect(PlatformDetector.detectPlatform('https://youtu.be/dQw4w9WgXcQ'), PlatformType.youtube);
       expect(PlatformDetector.detectPlatform('https://youtube.com/shorts/abcdefgh'), PlatformType.youtube);
+    });
+
+    test('detects Facebook urls', () {
+      expect(PlatformDetector.detectPlatform('https://www.facebook.com/watch/?v=123456'), PlatformType.facebook);
+      expect(PlatformDetector.detectPlatform('https://fb.watch/abc123/'), PlatformType.facebook);
+      expect(PlatformDetector.detectPlatform('https://m.facebook.com/reel/123456'), PlatformType.facebook);
     });
 
     test('detects Instagram urls', () {
@@ -33,42 +39,26 @@ void main() {
       expect(PlatformDetector.detectPlatform('https://instagram.com/p/B123/'), PlatformType.instagram);
     });
 
-    test('detects TikTok urls', () {
-      expect(PlatformDetector.detectPlatform('https://www.tiktok.com/@creator/video/1234567890'), PlatformType.tiktok);
-      expect(PlatformDetector.detectPlatform('https://vm.tiktok.com/ZM8ABC/'), PlatformType.tiktok);
-    });
-
-    test('detects X / Twitter urls', () {
-      expect(PlatformDetector.detectPlatform('https://twitter.com/user/status/12345'), PlatformType.twitter);
-      expect(PlatformDetector.detectPlatform('https://x.com/user/status/67890'), PlatformType.twitter);
-    });
-
-    test('detects Reddit urls', () {
-      expect(PlatformDetector.detectPlatform('https://www.reddit.com/r/videos/comments/xyz123/awesome_video/'), PlatformType.reddit);
-      expect(PlatformDetector.detectPlatform('https://v.redd.it/abc123xyz'), PlatformType.reddit);
-    });
-
-    test('detects Vimeo urls', () {
-      expect(PlatformDetector.detectPlatform('https://vimeo.com/123456789'), PlatformType.vimeo);
-    });
-
-    test('detects Dailymotion urls', () {
-      expect(PlatformDetector.detectPlatform('https://www.dailymotion.com/video/x8abcdef'), PlatformType.dailymotion);
-      expect(PlatformDetector.detectPlatform('https://dai.ly/x8abcdef'), PlatformType.dailymotion);
-    });
-
-    test('detects Pinterest urls', () {
-      expect(PlatformDetector.detectPlatform('https://www.pinterest.com/pin/123456789/'), PlatformType.pinterest);
-      expect(PlatformDetector.detectPlatform('https://pin.it/abc1234'), PlatformType.pinterest);
-    });
-
     test('detects Direct media urls', () {
       expect(PlatformDetector.detectPlatform('https://cdn.example.org/videos/sample.mp4'), PlatformType.direct);
       expect(PlatformDetector.detectPlatform('https://files.test.net/audio/song.mp3'), PlatformType.direct);
     });
 
-    test('falls back to Generic for unknown websites', () {
-      expect(PlatformDetector.detectPlatform('https://example.com/article/read-me'), PlatformType.generic);
+    test('rejects unsupported social platforms and generic web pages', () {
+      final unsupported = [
+        'https://www.tiktok.com/@creator/video/1234567890',
+        'https://x.com/user/status/67890',
+        'https://twitter.com/user/status/12345',
+        'https://www.reddit.com/r/videos/comments/xyz123/awesome_video/',
+        'https://vimeo.com/123456789',
+        'https://www.dailymotion.com/video/x8abcdef',
+        'https://www.pinterest.com/pin/123456789/',
+        'https://example.com/article/read-me',
+      ];
+      for (final url in unsupported) {
+        expect(PlatformDetector.detectPlatform(url), isNull, reason: url);
+        expect(PlatformDetector.isSupportedUrl(url), isFalse, reason: url);
+      }
     });
   });
 }

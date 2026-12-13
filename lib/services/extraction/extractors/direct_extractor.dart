@@ -26,20 +26,26 @@ class DirectExtractor implements BaseExtractor {
       int? contentLength;
       String? contentType;
 
+      String? contentLengthHeader;
+      String? contentDisposition;
+
       // 1. Probe using HEAD request
       try {
         final headResponse = await _dio.head(
           urlStr,
           options: Options(
             headers: {'User-Agent': 'Mozilla/5.0 (Android; Mobile; rv:120.0)'},
+            sendTimeout: const Duration(seconds: 10),
+            receiveTimeout: const Duration(seconds: 10),
             validateStatus: (status) => status != null && status < 400,
           ),
         );
-        final lengthHeader = headResponse.headers.value('content-length');
-        if (lengthHeader != null) {
-          contentLength = int.tryParse(lengthHeader);
+        contentLengthHeader = headResponse.headers.value('content-length');
+        if (contentLengthHeader != null) {
+          contentLength = int.tryParse(contentLengthHeader);
         }
         contentType = headResponse.headers.value('content-type');
+        contentDisposition = headResponse.headers.value('content-disposition');
       } catch (_) {
         // Fallback: If HEAD is forbidden or unsupported, try GET with range bytes=0-0
         try {
@@ -50,6 +56,8 @@ class DirectExtractor implements BaseExtractor {
                 'Range': 'bytes=0-0',
                 'User-Agent': 'Mozilla/5.0 (Android; Mobile; rv:120.0)'
               },
+              sendTimeout: const Duration(seconds: 10),
+              receiveTimeout: const Duration(seconds: 10),
               validateStatus: (status) => status != null && (status == 200 || status == 206),
             ),
           );
@@ -59,13 +67,23 @@ class DirectExtractor implements BaseExtractor {
             contentLength = int.tryParse(totalPart);
           }
           contentType ??= getResponse.headers.value('content-type');
+          contentDisposition ??= getResponse.headers.value('content-disposition');
         } catch (_) {}
       }
 
       // Determine filename and extension
-      final filename = uri.pathSegments.isNotEmpty
-          ? Uri.decodeComponent(uri.pathSegments.last)
-          : 'media_${DateTime.now().millisecondsSinceEpoch}';
+      String? dispositionFilename;
+      if (contentDisposition != null) {
+        final match = RegExp(r'filename="?([^";]+)"?', caseSensitive: false)
+            .firstMatch(contentDisposition);
+        dispositionFilename = match?.group(1)?.trim();
+      }
+
+      final filename = (dispositionFilename != null && dispositionFilename.isNotEmpty)
+          ? dispositionFilename
+          : (uri.pathSegments.isNotEmpty
+              ? Uri.decodeComponent(uri.pathSegments.last)
+              : 'media_${DateTime.now().millisecondsSinceEpoch}');
       
       final ext = filename.contains('.')
           ? filename.split('.').last.toLowerCase()

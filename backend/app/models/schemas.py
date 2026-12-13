@@ -18,6 +18,7 @@ class MediaFormatSchema(BaseModel):
     requires_muxing: bool = False
     companion_audio_url: Optional[str] = None
     headers: Optional[Dict[str, str]] = None
+    requires_backend_job: bool = False
 
 class MediaMetadataSchema(BaseModel):
     id: str
@@ -44,6 +45,7 @@ class JobCreateRequest(BaseModel):
     url: str
     format_id: Optional[str] = None
     is_audio_only: bool = False
+    requires_muxing: bool = False
 
 class JobStatusResponse(BaseModel):
     job_id: str

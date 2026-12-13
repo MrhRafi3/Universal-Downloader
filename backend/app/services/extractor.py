@@ -3,7 +3,9 @@ import urllib.request
 from urllib.parse import urlparse
 import yt_dlp
 from fastapi import HTTPException
+from ..core.security import SafeRedirectHandler
 from ..models.schemas import MediaMetadataSchema, MediaFormatSchema
+from .instagram_engines import InstagramEngineManager
 
 def detect_platform(url: str, extractor_key: str = "") -> str:
     extractor_lower = extractor_key.lower()
@@ -11,27 +13,15 @@ def detect_platform(url: str, extractor_key: str = "") -> str:
 
     if "youtube" in extractor_lower or "youtube" in host_lower or "youtu.be" in host_lower:
         return "youtube"
-    if "facebook" in extractor_lower or "facebook" in host_lower or "fb.watch" in host_lower:
+    if "facebook" in extractor_lower or "facebook" in host_lower or "fb.watch" in host_lower or "fb.com" in host_lower:
         return "facebook"
     if "instagram" in extractor_lower or "instagram" in host_lower:
         return "instagram"
-    if "tiktok" in extractor_lower or "tiktok" in host_lower:
-        return "tiktok"
-    if "twitter" in extractor_lower or "twitter" in host_lower or "x.com" in host_lower:
-        return "twitter"
-    if "reddit" in extractor_lower or "reddit" in host_lower or "redd.it" in host_lower:
-        return "reddit"
-    if "vimeo" in extractor_lower or "vimeo" in host_lower:
-        return "vimeo"
-    if "dailymotion" in extractor_lower or "dailymotion" in host_lower:
-        return "dailymotion"
-    if "pinterest" in extractor_lower or "pinterest" in host_lower:
-        return "pinterest"
-    
+
     path_lower = urlparse(url).path.lower()
     if path_lower.endswith((".mp4", ".mkv", ".webm", ".mov", ".mp3", ".m4a", ".wav", ".flac", ".aac")):
         return "direct"
-    return "generic"
+    return "unsupported"
 
 class ExtractorService:
     @staticmethod
@@ -42,17 +32,20 @@ class ExtractorService:
         ext = filename.split(".")[-1].lower() if "." in filename else "mp4"
         is_audio = ext in ("mp3", "m4a", "wav", "flac", "aac", "ogg")
 
-        # Head / Range request to inspect content-length
+        # Head / Range request to inspect content-length with SSRF-safe redirect handling
         filesize = None
         try:
+            opener = urllib.request.build_opener(SafeRedirectHandler())
             req = urllib.request.Request(
                 url,
                 headers={"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36"},
             )
-            with urllib.request.urlopen(req, timeout=10) as resp:
+            with opener.open(req, timeout=10) as resp:
                 cl = resp.headers.get("Content-Length")
                 if cl:
                     filesize = int(cl)
+        except HTTPException:
+            raise
         except Exception:
             pass
 
@@ -85,6 +78,23 @@ class ExtractorService:
 
     @staticmethod
     def extract_info(url: str) -> MediaMetadataSchema:
+        initial_platform = detect_platform(url)
+        if initial_platform == "unsupported":
+            raise HTTPException(
+                status_code=400,
+                detail="Unsupported platform. Only YouTube, Facebook, Instagram, and direct media URLs are supported.",
+            )
+
+        if initial_platform == "instagram":
+            return InstagramEngineManager.extract(
+                url,
+                ytdlp_fn=ExtractorService._extract_via_ytdlp,
+            )
+
+        return ExtractorService._extract_via_ytdlp(url)
+
+    @staticmethod
+    def _extract_via_ytdlp(url: str) -> MediaMetadataSchema:
         path_lower = urlparse(url).path.lower()
         if path_lower.endswith((".mp4", ".mkv", ".webm", ".mov", ".mp3", ".m4a", ".wav", ".flac", ".aac")):
             try:
@@ -93,10 +103,10 @@ class ExtractorService:
                 pass  # Fallback to yt-dlp
 
         ydl_opts = {
-
             "quiet": True,
             "no_warnings": True,
             "skip_download": True,
+            "noplaylist": True,
             "socket_timeout": 15,
             "nocheckcertificate": False,
             "no_color": True,
@@ -108,12 +118,25 @@ class ExtractorService:
                 info = ydl.extract_info(url, download=False)
         except yt_dlp.utils.DownloadError as e:
             err_str = str(e)
-            if "login" in err_str.lower() or "authentication" in err_str.lower() or "cookies" in err_str.lower():
+            err_lower = err_str.lower()
+            if "429" in err_lower or "rate-limit" in err_lower or "too many requests" in err_lower:
+                raise HTTPException(
+                    status_code=429,
+                    detail="Platform rate limit reached (HTTP 429). Please wait and try again later.",
+                )
+            if (
+                "login" in err_lower
+                or "sign in" in err_lower
+                or "authentication" in err_lower
+                or "cookies" in err_lower
+                or "empty media response" in err_lower
+                or "checkpoint" in err_lower
+            ):
                 raise HTTPException(
                     status_code=403,
-                    detail="This content requires account login or private authentication cookies.",
+                    detail="Instagram/platform blocked unauthenticated access or requires login cookies for this content.",
                 )
-            if "private" in err_str.lower() or "not available" in err_str.lower() or "removed" in err_str.lower():
+            if "private" in err_lower or "not available" in err_lower or "unavailable" in err_lower or "removed" in err_lower or "deleted" in err_lower:
                 raise HTTPException(
                     status_code=404,
                     detail="The requested media is private, removed, or unavailable.",
@@ -122,13 +145,16 @@ class ExtractorService:
                 status_code=422,
                 detail=f"Extraction failed: {err_str.splitlines()[-1] if err_str else 'Unknown error'}",
             )
-        except Exception as e:
+        except HTTPException:
+            raise
+        except Exception:
             raise HTTPException(status_code=500, detail="An error occurred during extraction processing.")
 
         if not info:
             raise HTTPException(status_code=404, detail="No media streams found at the provided URL.")
 
-        raw_formats = info.get("formats", [])
+        raw_formats = info.get("formats") or ([info] if info.get("url") else [])
+        platform = detect_platform(url, info.get("extractor_key", ""))
         video_formats: list[MediaFormatSchema] = []
         audio_formats: list[MediaFormatSchema] = []
 
@@ -154,19 +180,33 @@ class ExtractorService:
 
             vcodec = f.get("vcodec")
             acodec = f.get("acodec")
-            has_video = vcodec not in ("none", None)
-            has_audio = acodec not in ("none", None)
+            is_audio_ext = ext in ("mp3", "m4a", "aac", "wav", "flac", "ogg", "opus")
+            has_video = vcodec != "none" and (vcodec is not None or not is_audio_ext)
+            has_audio = acodec != "none"
             format_id = str(f.get("format_id", ""))
             filesize = f.get("filesize") or f.get("filesize_approx")
             height = f.get("height")
             width = f.get("width")
-            bitrate = int(f.get("tbr") * 1000) if f.get("tbr") else f.get("vbr") or f.get("abr")
+            raw_rate = f.get("tbr") or f.get("vbr") or f.get("abr")
+            bitrate = int(round(float(raw_rate) * 1000)) if raw_rate else None
 
-            http_headers = f.get("http_headers")
+            raw_headers = f.get("http_headers") or info.get("http_headers")
+            http_headers = {str(k): str(v) for k, v in raw_headers.items()} if isinstance(raw_headers, dict) else None
+            stream_url = str(f.get("url", ""))
+            protocol = str(f.get("protocol", "")).lower()
+            is_segmented = (
+                protocol in ("m3u8", "m3u8_native", "http_dash_segments", "m3u8_frag_urls")
+                or ".m3u8" in stream_url.lower()
+                or platform == "instagram"
+            )
 
             if has_video:
                 # Video format (either muxed or video-only)
-                label = f"{height}p" if height else (f.get("format_note") or "Standard")
+                label = (
+                    f"{height}p"
+                    if height
+                    else (f.get("format_note") or (format_id.upper() if format_id in ("hd", "sd") else "Standard"))
+                )
                 res_key = f"{label}_{ext}_{has_audio}"
                 if res_key in seen_resolutions:
                     continue
@@ -192,10 +232,11 @@ class ExtractorService:
                         is_audio_only=False,
                         video_codec=vcodec,
                         audio_codec=acodec,
-                        url=f.get("url"),
+                        url=stream_url,
                         requires_muxing=requires_muxing,
                         companion_audio_url=companion_audio_url if requires_muxing else None,
                         headers=http_headers,
+                        requires_backend_job=is_segmented,
                     )
                 )
 
@@ -214,9 +255,10 @@ class ExtractorService:
                         has_video=False,
                         is_audio_only=True,
                         audio_codec=acodec,
-                        url=f.get("url"),
+                        url=stream_url,
                         requires_muxing=False,
                         headers=http_headers,
+                        requires_backend_job=is_segmented,
                     )
                 )
 
@@ -224,8 +266,6 @@ class ExtractorService:
         video_formats.sort(key=lambda x: (x.height or 0, 1 if x.has_audio else 0), reverse=True)
         # Sort audio formats descending by bitrate
         audio_formats.sort(key=lambda x: (x.bitrate or 0), reverse=True)
-
-        platform = detect_platform(url, info.get("extractor_key", ""))
 
         return MediaMetadataSchema(
             id=str(info.get("id", "media")),

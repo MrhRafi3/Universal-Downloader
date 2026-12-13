@@ -6,16 +6,26 @@ import time
 import uuid
 from pathlib import Path
 from typing import Dict, Optional
+import httpx
 import yt_dlp
 from ..core.config import settings
 from ..models.schemas import JobStatusResponse
+from .extractor import ExtractorService
 
 class Job:
-    def __init__(self, job_id: str, url: str, format_id: Optional[str] = None, is_audio_only: bool = False):
+    def __init__(
+        self,
+        job_id: str,
+        url: str,
+        format_id: Optional[str] = None,
+        is_audio_only: bool = False,
+        requires_muxing: bool = False,
+    ):
         self.job_id = job_id
         self.url = url
         self.format_id = format_id
         self.is_audio_only = is_audio_only
+        self.requires_muxing = requires_muxing
         self.status = "queued"  # queued, downloading, processing, completed, failed, cancelled
         self.progress = 0.0
         self.downloaded_bytes = 0
@@ -35,9 +45,21 @@ class JobManager:
         self._jobs: Dict[str, Job] = {}
         self._semaphore = asyncio.Semaphore(settings.max_concurrent_workers)
 
-    def create_job(self, url: str, format_id: Optional[str] = None, is_audio_only: bool = False) -> Job:
+    def create_job(
+        self,
+        url: str,
+        format_id: Optional[str] = None,
+        is_audio_only: bool = False,
+        requires_muxing: bool = False,
+    ) -> Job:
         job_id = str(uuid.uuid4())
-        job = Job(job_id=job_id, url=url, format_id=format_id, is_audio_only=is_audio_only)
+        job = Job(
+            job_id=job_id,
+            url=url,
+            format_id=format_id,
+            is_audio_only=is_audio_only,
+            requires_muxing=requires_muxing,
+        )
         self._jobs[job_id] = job
         job.task = asyncio.create_task(self._execute_job(job))
         return job
@@ -118,13 +140,21 @@ class JobManager:
                     job.status = "processing"
                     job.progress = 0.99
 
-            format_spec = job.format_id if job.format_id else ("bestaudio/best" if job.is_audio_only else "bestvideo+bestaudio/best")
+            if job.is_audio_only:
+                format_spec = job.format_id or "bestaudio/best"
+            elif job.format_id and job.requires_muxing:
+                format_spec = f"{job.format_id}+bestaudio[ext=m4a]/{job.format_id}+bestaudio/best"
+            elif job.format_id:
+                format_spec = job.format_id
+            else:
+                format_spec = "bestvideo[ext=mp4]+bestaudio[ext=m4a]/bestvideo+bestaudio/best"
 
             ydl_opts = {
                 "format": format_spec,
                 "outtmpl": output_template,
                 "quiet": True,
                 "no_warnings": True,
+                "noplaylist": True,
                 "progress_hooks": [progress_hook],
                 "socket_timeout": 30,
                 "max_filesize": settings.max_download_size_bytes,
@@ -137,10 +167,18 @@ class JobManager:
                     "preferredcodec": "mp3",
                     "preferredquality": "192",
                 }]
+            else:
+                ydl_opts["merge_output_format"] = "mp4"
 
             try:
                 loop = asyncio.get_running_loop()
-                await loop.run_in_executor(None, lambda: yt_dlp.YoutubeDL(ydl_opts).download([job.url]))
+                try:
+                    await loop.run_in_executor(None, lambda: yt_dlp.YoutubeDL(ydl_opts).download([job.url]))
+                except Exception:
+                    if "instagram.com" not in job.url.lower():
+                        raise
+                    # Fall back to InstagramEngineManager (parth-dl / instaloader) when yt-dlp fails
+                    await self._download_instagram_fallback(job, job_dir)
 
                 if job.cancelled:
                     job.status = "cancelled"
@@ -154,10 +192,23 @@ class JobManager:
                     job.error_message = "No final media file found after download execution."
                     return
 
-                final_file = downloaded_files[0]
+                final_file = downloaded_files[0].resolve()
+                if not final_file.is_relative_to(settings.temp_dir.resolve()):
+                    job.status = "failed"
+                    job.error_message = "Resolved output file path escaped permitted workspace."
+                    self._cleanup_job_files(job.job_id)
+                    return
+
+                file_size = final_file.stat().st_size
+                if file_size <= 0:
+                    job.status = "failed"
+                    job.error_message = "Downloaded media file is empty."
+                    self._cleanup_job_files(job.job_id)
+                    return
+
                 job.file_path = final_file
                 job.file_name = final_file.name
-                job.file_size = final_file.stat().st_size
+                job.file_size = file_size
                 job.progress = 1.0
                 job.status = "completed"
 
@@ -169,6 +220,36 @@ class JobManager:
                 job.error_message = str(e).splitlines()[-1] if str(e) else "Download execution failed."
                 self._cleanup_job_files(job.job_id)
 
+    async def _download_instagram_fallback(self, job: Job, job_dir: Path):
+        """Resolves Instagram stream via fallback engines and streams it to job_dir."""
+        metadata = await asyncio.to_thread(ExtractorService.extract_info, job.url)
+        formats = metadata.video_formats or metadata.audio_formats
+        if not formats:
+            raise RuntimeError("No downloadable Instagram stream found.")
+
+        selected = next((f for f in formats if f.format_id == job.format_id), formats[0])
+        if not selected.url:
+            raise RuntimeError("Selected Instagram format is missing a stream URL.")
+
+        ext = selected.extension or "mp4"
+        out_path = job_dir / f"instagram_{metadata.id}.{ext}"
+
+        async with httpx.AsyncClient(follow_redirects=True, timeout=60.0) as client:
+            async with client.stream("GET", selected.url, headers=selected.headers or {}) as resp:
+                resp.raise_for_status()
+                total = int(resp.headers.get("content-length", "0") or "0")
+                job.total_bytes = total
+                downloaded = 0
+                with out_path.open("wb") as f:
+                    async for chunk in resp.aiter_bytes(chunk_size=65536):
+                        if job.cancelled:
+                            raise asyncio.CancelledError("Job cancelled by user.")
+                        f.write(chunk)
+                        downloaded += len(chunk)
+                        job.downloaded_bytes = downloaded
+                        if total > 0:
+                            job.progress = min(downloaded / total, 0.99)
+
     async def periodic_cleanup(self):
         """Removes expired jobs older than 1 hour to prevent disk bloat."""
         now = time.time()
@@ -179,5 +260,14 @@ class JobManager:
         for job_id in to_delete:
             self._cleanup_job_files(job_id)
             self._jobs.pop(job_id, None)
+
+    async def shutdown(self):
+        """Cancels all active jobs and cleans temporary directories on server shutdown."""
+        for job_id, job in list(self._jobs.items()):
+            job.cancelled = True
+            if job.task and not job.task.done():
+                job.task.cancel()
+            self._cleanup_job_files(job_id)
+        self._jobs.clear()
 
 job_manager = JobManager()

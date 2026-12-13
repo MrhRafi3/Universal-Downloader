@@ -7,7 +7,15 @@ import '../../models/platform_type.dart';
 class BackendApiClient {
   final Dio _dio;
 
-  BackendApiClient({Dio? dio}) : _dio = dio ?? Dio();
+  BackendApiClient({Dio? dio})
+      : _dio = dio ??
+            Dio(
+              BaseOptions(
+                connectTimeout: const Duration(seconds: 10),
+                sendTimeout: const Duration(seconds: 15),
+                receiveTimeout: const Duration(seconds: 30),
+              ),
+            );
 
   /// Checks if the remote extraction backend is online and operational.
   Future<Map<String, dynamic>?> checkHealth(String baseUrl) async {
@@ -51,23 +59,40 @@ class BackendApiClient {
       final metaJson = data['metadata'] as Map<String, dynamic>;
       return _parseMetadata(metaJson, url);
     } on DioException catch (e) {
+      if (e.type == DioExceptionType.connectionTimeout ||
+          e.type == DioExceptionType.sendTimeout ||
+          e.type == DioExceptionType.receiveTimeout ||
+          e.type == DioExceptionType.connectionError) {
+        throw const NetworkExtractionException(
+          'Unable to reach the download service. Please check your connection and try again.',
+        );
+      }
+
       final statusCode = e.response?.statusCode;
       final detail = e.response?.data is Map
           ? (e.response?.data['detail']?.toString() ?? e.message)
           : e.message;
 
       if (statusCode == 400) {
-        throw UnsupportedUrlException(detail ?? 'Invalid or disallowed URL.');
+        throw UnsupportedUrlException(detail ?? 'Invalid or unsupported link.');
       } else if (statusCode == 403) {
-        throw PrivateContentException(detail ?? 'Content requires account authentication or cookies.');
+        throw const PrivateContentException('This content is private or requires login to access.');
       } else if (statusCode == 404) {
-        throw ContentUnavailableException(detail ?? 'Media is private or unavailable.');
+        throw const ContentUnavailableException('This media is unavailable or has been removed.');
+      } else if (statusCode == 429) {
+        throw const ContentUnavailableException('Too many requests. Please wait a moment and try again.');
+      } else if (statusCode == 422) {
+        throw ContentUnavailableException(detail ?? 'Could not extract media from this link.');
       } else {
-        throw NetworkExtractionException('Backend extraction failed: $detail');
+        throw const NetworkExtractionException(
+          'Unable to process this link right now. Please try again later.',
+        );
       }
     } catch (e) {
       if (e is AppException) rethrow;
-      throw NetworkExtractionException('Failed to communicate with extraction backend: $e');
+      throw const NetworkExtractionException(
+        'Unable to reach the download service. Please check your connection and try again.',
+      );
     }
   }
 
@@ -77,6 +102,7 @@ class BackendApiClient {
     String url, {
     String? formatId,
     bool isAudioOnly = false,
+    bool requiresMuxing = false,
   }) async {
     final sanitizedBase = baseUrl.trim().replaceAll(RegExp(r'/+$'), '');
     try {
@@ -86,6 +112,7 @@ class BackendApiClient {
           'url': url,
           'format_id': formatId,
           'is_audio_only': isAudioOnly,
+          'requires_muxing': requiresMuxing,
         },
         options: Options(sendTimeout: const Duration(seconds: 10)),
       );
@@ -122,10 +149,10 @@ class BackendApiClient {
   }
 
   MediaMetadata _parseMetadata(Map<String, dynamic> json, String originalUrl) {
-    final platformStr = (json['platform'] as String? ?? 'generic').toLowerCase();
+    final platformStr = (json['platform'] as String? ?? 'direct').toLowerCase();
     final platform = PlatformType.values.firstWhere(
       (p) => p.name.toLowerCase() == platformStr,
-      orElse: () => PlatformType.generic,
+      orElse: () => PlatformType.direct,
     );
 
     final rawVideoFormats = (json['video_formats'] as List<dynamic>?) ?? [];
@@ -155,6 +182,14 @@ class BackendApiClient {
   }
 
   MediaFormat _parseFormat(Map<String, dynamic> json) {
+    final rawHeaders = json['headers'];
+    Map<String, String>? parsedHeaders;
+    if (rawHeaders is Map) {
+      parsedHeaders = rawHeaders.map(
+        (key, value) => MapEntry(key.toString(), value.toString()),
+      );
+    }
+
     return MediaFormat(
       formatId: json['format_id']?.toString() ?? 'default',
       qualityLabel: json['quality_label'] as String? ?? 'Standard',
@@ -171,6 +206,8 @@ class BackendApiClient {
       url: json['url'] as String? ?? '',
       requiresMuxing: json['requires_muxing'] as bool? ?? false,
       companionAudioUrl: json['companion_audio_url'] as String?,
+      headers: parsedHeaders,
+      requiresBackendJob: json['requires_backend_job'] as bool? ?? false,
     );
   }
 }

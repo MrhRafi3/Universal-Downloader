@@ -7,8 +7,9 @@ import '../../models/platform_type.dart';
 
 class DatabaseHelper {
   static const _databaseName = 'universal_downloader.db';
-  static const _databaseVersion = 1;
+  static const _databaseVersion = 2;
   static const tableTasks = 'download_tasks';
+  static const tableSettings = 'app_settings';
 
   static Database? _database;
 
@@ -44,7 +45,41 @@ class DatabaseHelper {
             completed_at TEXT
           )
         ''');
+        await db.execute('''
+          CREATE TABLE $tableSettings (
+            key TEXT PRIMARY KEY,
+            value TEXT NOT NULL
+          )
+        ''');
       },
+      onUpgrade: (db, oldVersion, newVersion) async {
+        if (oldVersion < 2) {
+          await db.execute('''
+            CREATE TABLE IF NOT EXISTS $tableSettings (
+              key TEXT PRIMARY KEY,
+              value TEXT NOT NULL
+            )
+          ''');
+        }
+      },
+    );
+  }
+
+  Future<Map<String, String>> getAllSettings() async {
+    final db = await database;
+    final rows = await db.query(tableSettings);
+    return {
+      for (final row in rows)
+        row['key'] as String: row['value'] as String,
+    };
+  }
+
+  Future<void> setSetting(String key, String value) async {
+    final db = await database;
+    await db.insert(
+      tableSettings,
+      {'key': key, 'value': value},
+      conflictAlgorithm: ConflictAlgorithm.replace,
     );
   }
 
@@ -138,11 +173,17 @@ class DatabaseHelper {
         status = DownloadStatus.paused;
       }
 
+      final platformName = map['platform'] as String;
+      final platform = PlatformType.values.firstWhere(
+        (p) => p.name == platformName,
+        orElse: () => PlatformType.direct,
+      );
+
       return DownloadTask(
         id: map['id'] as String,
         url: map['url'] as String,
         title: map['title'] as String,
-        platform: PlatformType.values.byName(map['platform'] as String),
+        platform: platform,
         thumbnailUrl: map['thumbnail_url'] as String?,
         format: format,
         filePath: map['file_path'] as String,

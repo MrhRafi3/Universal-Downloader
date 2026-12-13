@@ -55,15 +55,29 @@ Production-grade, asynchronous backend API built with FastAPI and yt-dlp to prov
 - **`POST /api/v1/jobs/{job_id}/cancel`**
   - Aborts active job and purges temporary files.
 
-## Running Locally
+## Running Locally (Mac + Physical Android Device on Same Wi-Fi)
 
+1. Start the backend server:
 ```bash
-# 1. Run start script
 ./backend/start.sh
+```
+The script binds to `0.0.0.0:8000` and prints your Mac's reachable LAN URL (for example `http://192.168.x.x:8000/health`).
 
-# 2. Or run via venv manually
-source backend/.venv/bin/activate
-uvicorn backend.app.main:app --host 0.0.0.0 --port 8000
+2. Verify from your Mac or phone browser that `http://<MAC_LAN_IP>:8000/health` returns `{"status":"ok",...}`.
+
+3. Build or configure the Android app with that LAN URL:
+- **Build-time (recommended for dev):**
+  ```bash
+  flutter build apk --debug --split-per-abi --dart-define=BACKEND_API_URL=http://<MAC_LAN_IP>:8000
+  ```
+- **Runtime (Settings → Advanced → Server & Developer Options):** Enter `http://<MAC_LAN_IP>:8000` in **Download Server URL** and tap **Check**.
+- Note: `10.0.2.2:8000` only works inside the Android Emulator; physical phones must use the Mac's LAN IP.
+
+## Production Configuration (HTTPS)
+
+For production builds, deploy the FastAPI backend behind HTTPS (TLS) and pass the HTTPS endpoint at build time:
+```bash
+flutter build apk --release --split-per-abi --dart-define=BACKEND_API_URL=https://api.yourdomain.com
 ```
 
 ## Docker Deployment

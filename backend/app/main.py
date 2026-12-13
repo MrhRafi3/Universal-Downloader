@@ -30,6 +30,7 @@ async def lifespan(app: FastAPI):
     logger.info("Universal Downloader Backend initialized.")
     yield
     cleanup_task.cancel()
+    await job_manager.shutdown()
     logger.info("Universal Downloader Backend shutting down.")
 
 app = FastAPI(
@@ -39,13 +40,14 @@ app = FastAPI(
     lifespan=lifespan,
 )
 
-# CORS
+# CORS (never combine allow_credentials=True with wildcard '*')
+allow_wildcard = "*" in settings.cors_allow_origins
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],
-    allow_credentials=True,
-    allow_methods=["*"],
-    allow_headers=["*"],
+    allow_origins=settings.cors_allow_origins,
+    allow_credentials=not allow_wildcard,
+    allow_methods=["GET", "POST"],
+    allow_headers=["Content-Type", "X-API-Key"],
 )
 
 # Safe Global Exception Handler (Never leak stack traces or internal paths)

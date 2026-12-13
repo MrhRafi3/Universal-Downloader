@@ -13,7 +13,7 @@ class BackendExtractor implements BaseExtractor {
   }) : _client = client ?? BackendApiClient();
 
   @override
-  PlatformType get platformType => PlatformType.generic;
+  PlatformType get platformType => PlatformType.direct;
 
   @override
   bool canHandle(Uri uri) {

@@ -14,6 +14,9 @@ class MediaFormat {
   final String url;
   final bool requiresMuxing;
   final String? companionAudioUrl;
+  final String? companionAudioExtension;
+  final Map<String, String>? headers;
+  final bool requiresBackendJob;
 
   const MediaFormat({
     required this.formatId,
@@ -31,6 +34,9 @@ class MediaFormat {
     required this.url,
     this.requiresMuxing = false,
     this.companionAudioUrl,
+    this.companionAudioExtension,
+    this.headers,
+    this.requiresBackendJob = false,
   });
 
   String get formattedSize {
@@ -62,6 +68,9 @@ class MediaFormat {
     String? url,
     bool? requiresMuxing,
     String? companionAudioUrl,
+    String? companionAudioExtension,
+    Map<String, String>? headers,
+    bool? requiresBackendJob,
   }) {
     return MediaFormat(
       formatId: formatId ?? this.formatId,
@@ -79,6 +88,9 @@ class MediaFormat {
       url: url ?? this.url,
       requiresMuxing: requiresMuxing ?? this.requiresMuxing,
       companionAudioUrl: companionAudioUrl ?? this.companionAudioUrl,
+      companionAudioExtension: companionAudioExtension ?? this.companionAudioExtension,
+      headers: headers ?? this.headers,
+      requiresBackendJob: requiresBackendJob ?? this.requiresBackendJob,
     );
   }
 
@@ -98,23 +110,39 @@ class MediaFormat {
     'url': url,
     'requiresMuxing': requiresMuxing,
     'companionAudioUrl': companionAudioUrl,
+    'companionAudioExtension': companionAudioExtension,
+    'headers': headers,
+    'requiresBackendJob': requiresBackendJob,
   };
 
-  factory MediaFormat.fromJson(Map<String, dynamic> json) => MediaFormat(
-    formatId: json['formatId'] as String,
-    qualityLabel: json['qualityLabel'] as String,
-    extension: json['extension'] as String,
-    filesize: json['filesize'] as int?,
-    width: json['width'] as int?,
-    height: json['height'] as int?,
-    bitrate: json['bitrate'] as int?,
-    hasVideo: json['hasVideo'] as bool? ?? true,
-    hasAudio: json['hasAudio'] as bool? ?? true,
-    isAudioOnly: json['isAudioOnly'] as bool? ?? false,
-    videoCodec: json['videoCodec'] as String?,
-    audioCodec: json['audioCodec'] as String?,
-    url: json['url'] as String,
-    requiresMuxing: json['requiresMuxing'] as bool? ?? false,
-    companionAudioUrl: json['companionAudioUrl'] as String?,
-  );
+  factory MediaFormat.fromJson(Map<String, dynamic> json) {
+    final rawHeaders = json['headers'];
+    Map<String, String>? parsedHeaders;
+    if (rawHeaders is Map) {
+      parsedHeaders = rawHeaders.map(
+        (key, value) => MapEntry(key.toString(), value.toString()),
+      );
+    }
+
+    return MediaFormat(
+      formatId: json['formatId'] as String,
+      qualityLabel: json['qualityLabel'] as String,
+      extension: json['extension'] as String,
+      filesize: json['filesize'] as int?,
+      width: json['width'] as int?,
+      height: json['height'] as int?,
+      bitrate: json['bitrate'] as int?,
+      hasVideo: json['hasVideo'] as bool? ?? true,
+      hasAudio: json['hasAudio'] as bool? ?? true,
+      isAudioOnly: json['isAudioOnly'] as bool? ?? false,
+      videoCodec: json['videoCodec'] as String?,
+      audioCodec: json['audioCodec'] as String?,
+      url: json['url'] as String,
+      requiresMuxing: json['requiresMuxing'] as bool? ?? false,
+      companionAudioUrl: json['companionAudioUrl'] as String?,
+      companionAudioExtension: json['companionAudioExtension'] as String?,
+      headers: parsedHeaders,
+      requiresBackendJob: json['requiresBackendJob'] as bool? ?? false,
+    );
+  }
 }

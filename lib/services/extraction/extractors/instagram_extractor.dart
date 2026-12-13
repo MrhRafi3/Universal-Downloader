@@ -76,15 +76,14 @@ class InstagramExtractor implements BaseExtractor {
         );
       }
 
-      // Instagram strictly requires user login/session for media extraction
       throw const PrivateContentException(
-        'Instagram media requires an active login session or private API authentication. Direct extraction without credentials is not supported.',
+        'This Instagram media is private or requires login to access.',
       );
     } on AppException {
       rethrow;
     } catch (e) {
       throw const PrivateContentException(
-        'Instagram media requires an active login session or private API authentication. Direct extraction without credentials is not supported.',
+        'This Instagram media is private or requires login to access.',
       );
     }
   }

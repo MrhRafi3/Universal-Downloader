@@ -1,9 +1,13 @@
 import 'package:flutter/material.dart';
-import '../../core/constants/app_colors.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../core/theme/app_tokens.dart';
 import '../../models/media_format.dart';
 import '../../models/media_metadata.dart';
+import '../../models/platform_type.dart';
+import '../../providers/settings_provider.dart';
+import '../../widgets/app_primitives.dart';
 
-class MediaPreviewSheet extends StatefulWidget {
+class MediaPreviewSheet extends ConsumerStatefulWidget {
   final MediaMetadata metadata;
   final ValueChanged<MediaFormat> onDownloadSelected;
 
@@ -14,10 +18,10 @@ class MediaPreviewSheet extends StatefulWidget {
   });
 
   @override
-  State<MediaPreviewSheet> createState() => _MediaPreviewSheetState();
+  ConsumerState<MediaPreviewSheet> createState() => _MediaPreviewSheetState();
 }
 
-class _MediaPreviewSheetState extends State<MediaPreviewSheet>
+class _MediaPreviewSheetState extends ConsumerState<MediaPreviewSheet>
     with SingleTickerProviderStateMixin {
   late TabController _tabController;
   MediaFormat? _selectedFormat;
@@ -26,11 +30,65 @@ class _MediaPreviewSheetState extends State<MediaPreviewSheet>
   void initState() {
     super.initState();
     _tabController = TabController(length: 2, vsync: this);
+    final settings = ref.read(settingsProvider);
+
     if (widget.metadata.videoFormats.isNotEmpty) {
-      _selectedFormat = widget.metadata.videoFormats.first;
+      _selectedFormat = _pickPreferredVideoFormat(
+        widget.metadata.videoFormats,
+        settings.defaultVideoQuality,
+      );
     } else if (widget.metadata.audioFormats.isNotEmpty) {
-      _selectedFormat = widget.metadata.audioFormats.first;
+      _tabController.index = 1;
+      _selectedFormat = _pickPreferredAudioFormat(
+        widget.metadata.audioFormats,
+        settings.defaultAudioFormat,
+      );
     }
+
+    _tabController.addListener(() {
+      if (_tabController.indexIsChanging) return;
+      final currentSettings = ref.read(settingsProvider);
+      if (_tabController.index == 0 &&
+          widget.metadata.videoFormats.isNotEmpty &&
+          (_selectedFormat == null || _selectedFormat!.isAudioOnly)) {
+        setState(() {
+          _selectedFormat = _pickPreferredVideoFormat(
+            widget.metadata.videoFormats,
+            currentSettings.defaultVideoQuality,
+          );
+        });
+      } else if (_tabController.index == 1 &&
+          widget.metadata.audioFormats.isNotEmpty &&
+          (_selectedFormat == null || !_selectedFormat!.isAudioOnly)) {
+        setState(() {
+          _selectedFormat = _pickPreferredAudioFormat(
+            widget.metadata.audioFormats,
+            currentSettings.defaultAudioFormat,
+          );
+        });
+      }
+    });
+  }
+
+  MediaFormat _pickPreferredVideoFormat(List<MediaFormat> formats, String preference) {
+    final targetMatch = RegExp(r'(\d{3,4})p').firstMatch(preference);
+    if (targetMatch != null) {
+      final targetHeight = int.tryParse(targetMatch.group(1)!);
+      if (targetHeight != null) {
+        final exact = formats.where((f) => f.height == targetHeight).toList();
+        if (exact.isNotEmpty) return exact.first;
+      }
+    }
+    return formats.first;
+  }
+
+  MediaFormat _pickPreferredAudioFormat(List<MediaFormat> formats, String preference) {
+    final prefLower = preference.toLowerCase();
+    if (prefLower != 'original') {
+      final exact = formats.where((f) => f.extension.toLowerCase() == prefLower).toList();
+      if (exact.isNotEmpty) return exact.first;
+    }
+    return formats.first;
   }
 
   @override
@@ -41,58 +99,88 @@ class _MediaPreviewSheetState extends State<MediaPreviewSheet>
 
   @override
   Widget build(BuildContext context) {
+    final tokens = context.tokens;
+    final isInProgress = widget.metadata.platform.isInProgress;
+
     return Container(
       constraints: BoxConstraints(
-        maxHeight: MediaQuery.of(context).size.height * 0.85,
+        maxHeight: MediaQuery.of(context).size.height * 0.86,
       ),
-      decoration: const BoxDecoration(
-        color: AppColors.surface,
-        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+      decoration: BoxDecoration(
+        color: tokens.surface,
+        borderRadius: const BorderRadius.vertical(top: Radius.circular(AppRadius.xl)),
+        border: Border(top: BorderSide(color: tokens.border)),
       ),
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          // Drag handle
           Container(
-            margin: const EdgeInsets.only(top: 12, bottom: 8),
-            width: 40,
+            margin: const EdgeInsets.only(top: AppSpacing.md, bottom: AppSpacing.sm),
+            width: 36,
             height: 4,
             decoration: BoxDecoration(
-              color: AppColors.border,
-              borderRadius: BorderRadius.circular(2),
+              color: tokens.borderStrong,
+              borderRadius: BorderRadius.circular(AppRadius.pill),
             ),
           ),
 
-          // Header with media info
           Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 8),
+            padding: const EdgeInsets.symmetric(
+              horizontal: AppSpacing.xl,
+              vertical: AppSpacing.sm,
+            ),
             child: Row(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                ClipRRect(
-                  borderRadius: BorderRadius.circular(12),
-                  child: Container(
-                    width: 80,
-                    height: 80,
-                    color: AppColors.surfaceElevated,
-                    child: widget.metadata.thumbnailUrl != null
-                        ? Image.network(
-                            widget.metadata.thumbnailUrl!,
-                            fit: BoxFit.cover,
-                            errorBuilder: (_, _, _) => Icon(
-                              widget.metadata.platform.icon,
-                              color: widget.metadata.platform.brandColor,
-                              size: 32,
-                            ),
-                          )
-                        : Icon(
-                            widget.metadata.platform.icon,
-                            color: widget.metadata.platform.brandColor,
-                            size: 32,
+                Stack(
+                  children: [
+                    ClipRRect(
+                      borderRadius: BorderRadius.circular(AppRadius.md),
+                      child: Container(
+                        width: 112,
+                        height: 68,
+                        color: tokens.surfaceElevated,
+                        child: widget.metadata.thumbnailUrl != null
+                            ? Image.network(
+                                widget.metadata.thumbnailUrl!,
+                                fit: BoxFit.cover,
+                                errorBuilder: (_, _, _) => Icon(
+                                  widget.metadata.platform.icon,
+                                  color: widget.metadata.platform.brandColor,
+                                  size: 28,
+                                ),
+                              )
+                            : Icon(
+                                widget.metadata.platform.icon,
+                                color: widget.metadata.platform.brandColor,
+                                size: 28,
+                              ),
+                      ),
+                    ),
+                    if (widget.metadata.formattedDuration.isNotEmpty)
+                      Positioned(
+                        right: 6,
+                        bottom: 6,
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                          decoration: BoxDecoration(
+                            color: Colors.black.withAlpha(190),
+                            borderRadius: BorderRadius.circular(4),
                           ),
-                  ),
+                          child: Text(
+                            widget.metadata.formattedDuration,
+                            style: const TextStyle(
+                              fontSize: 10,
+                              fontWeight: FontWeight.w600,
+                              color: Colors.white,
+                              fontFeatures: [FontFeature.tabularFigures()],
+                            ),
+                          ),
+                        ),
+                      ),
+                  ],
                 ),
-                const SizedBox(width: 14),
+                const SizedBox(width: AppSpacing.md),
                 Expanded(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
@@ -101,11 +189,7 @@ class _MediaPreviewSheetState extends State<MediaPreviewSheet>
                         widget.metadata.title,
                         maxLines: 2,
                         overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
-                          fontSize: 14,
-                          fontWeight: FontWeight.w700,
-                          color: AppColors.textPrimary,
-                        ),
+                        style: context.textTheme.titleSmall,
                       ),
                       const SizedBox(height: 6),
                       Row(
@@ -115,7 +199,7 @@ class _MediaPreviewSheetState extends State<MediaPreviewSheet>
                             size: 14,
                             color: widget.metadata.platform.brandColor,
                           ),
-                          const SizedBox(width: 4),
+                          const SizedBox(width: 5),
                           Text(
                             widget.metadata.platform.displayName,
                             style: TextStyle(
@@ -124,19 +208,6 @@ class _MediaPreviewSheetState extends State<MediaPreviewSheet>
                               color: widget.metadata.platform.brandColor,
                             ),
                           ),
-                          if (widget.metadata.formattedDuration.isNotEmpty) ...[
-                            const Text(
-                              ' • ',
-                              style: TextStyle(color: AppColors.textMuted),
-                            ),
-                            Text(
-                              widget.metadata.formattedDuration,
-                              style: const TextStyle(
-                                fontSize: 12,
-                                color: AppColors.textSecondary,
-                              ),
-                            ),
-                          ],
                         ],
                       ),
                       if (widget.metadata.author != null) ...[
@@ -145,10 +216,7 @@ class _MediaPreviewSheetState extends State<MediaPreviewSheet>
                           widget.metadata.author!,
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(
-                            fontSize: 11,
-                            color: AppColors.textMuted,
-                          ),
+                          style: context.textTheme.bodySmall?.copyWith(color: tokens.textMuted),
                         ),
                       ],
                     ],
@@ -158,43 +226,60 @@ class _MediaPreviewSheetState extends State<MediaPreviewSheet>
             ),
           ),
 
-          const SizedBox(height: 8),
+          const SizedBox(height: AppSpacing.sm),
 
-          // Video / Audio Tab Bar
           Container(
-            margin: const EdgeInsets.symmetric(horizontal: 20),
+            margin: const EdgeInsets.symmetric(horizontal: AppSpacing.xl),
+            padding: const EdgeInsets.all(4),
             decoration: BoxDecoration(
-              color: AppColors.surfaceElevated,
-              borderRadius: BorderRadius.circular(12),
+              color: tokens.surfaceElevated,
+              borderRadius: BorderRadius.circular(AppRadius.md),
+              border: Border.all(color: tokens.border),
             ),
             child: TabBar(
               controller: _tabController,
-              indicatorColor: AppColors.primary,
               indicatorSize: TabBarIndicatorSize.tab,
               dividerColor: Colors.transparent,
               labelColor: Colors.white,
-              unselectedLabelColor: AppColors.textMuted,
-              labelStyle: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13),
+              unselectedLabelColor: tokens.textMuted,
               indicator: BoxDecoration(
-                color: AppColors.primary,
-                borderRadius: BorderRadius.circular(10),
+                gradient: LinearGradient(
+                  colors: [
+                    tokens.primaryGradientStart,
+                    tokens.primaryGradientEnd,
+                  ],
+                ),
+                borderRadius: BorderRadius.circular(AppRadius.sm),
               ),
               tabs: [
                 Tab(
-                  icon: const Icon(Icons.videocam_rounded, size: 18),
-                  text: 'Video (${widget.metadata.videoFormats.length})',
+                  height: 38,
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      const Icon(Icons.videocam_rounded, size: 17),
+                      const SizedBox(width: 6),
+                      Text('Video (${widget.metadata.videoFormats.length})'),
+                    ],
+                  ),
                 ),
                 Tab(
-                  icon: const Icon(Icons.audiotrack_rounded, size: 18),
-                  text: 'Audio (${widget.metadata.audioFormats.length})',
+                  height: 38,
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      const Icon(Icons.audiotrack_rounded, size: 17),
+                      const SizedBox(width: 6),
+                      Text('Audio (${widget.metadata.audioFormats.length})'),
+                    ],
+                  ),
                 ),
               ],
             ),
           ),
 
-          const SizedBox(height: 12),
+          const SizedBox(height: AppSpacing.md),
 
-          // Format selection lists
           Expanded(
             child: TabBarView(
               controller: _tabController,
@@ -205,17 +290,48 @@ class _MediaPreviewSheetState extends State<MediaPreviewSheet>
             ),
           ),
 
-          // Download CTA bar
+          if (isInProgress)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(
+                AppSpacing.xl,
+                0,
+                AppSpacing.xl,
+                AppSpacing.md,
+              ),
+              child: Container(
+                padding: const EdgeInsets.all(AppSpacing.md),
+                decoration: BoxDecoration(
+                  color: tokens.warning.withAlpha(22),
+                  borderRadius: BorderRadius.circular(AppRadius.md),
+                  border: Border.all(color: tokens.warning.withAlpha(80)),
+                ),
+                child: Row(
+                  children: [
+                    Icon(Icons.info_outline_rounded, size: 18, color: tokens.warning),
+                    const SizedBox(width: AppSpacing.sm),
+                    Expanded(
+                      child: Text(
+                        PlatformType.instagramInProgressMessage,
+                        style: context.textTheme.bodySmall?.copyWith(
+                          color: tokens.textPrimary,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+
           Container(
             padding: EdgeInsets.fromLTRB(
-              20,
-              12,
-              20,
-              12 + MediaQuery.of(context).padding.bottom,
+              AppSpacing.xl,
+              AppSpacing.md,
+              AppSpacing.xl,
+              AppSpacing.md + MediaQuery.of(context).padding.bottom,
             ),
-            decoration: const BoxDecoration(
-              color: AppColors.surfaceElevated,
-              border: Border(top: BorderSide(color: AppColors.border)),
+            decoration: BoxDecoration(
+              color: tokens.surfaceElevated,
+              border: Border(top: BorderSide(color: tokens.border)),
             ),
             child: Row(
               children: [
@@ -224,36 +340,37 @@ class _MediaPreviewSheetState extends State<MediaPreviewSheet>
                     crossAxisAlignment: CrossAxisAlignment.start,
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      const Text(
+                      Text(
                         'Selected Format',
-                        style: TextStyle(fontSize: 11, color: AppColors.textMuted),
+                        style: context.textTheme.bodySmall?.copyWith(color: tokens.textMuted),
                       ),
+                      const SizedBox(height: 2),
                       Text(
                         _selectedFormat != null
-                            ? '${_selectedFormat!.qualityLabel} (${_selectedFormat!.extension.toUpperCase()}) • ${_selectedFormat!.formattedSize}'
+                            ? '${_selectedFormat!.qualityLabel} • ${_selectedFormat!.extension.toUpperCase()} • ${_selectedFormat!.formattedSize}'
                             : 'Select a format',
-                        style: const TextStyle(
-                          fontSize: 13,
-                          fontWeight: FontWeight.w600,
-                          color: AppColors.textPrimary,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: context.textTheme.titleSmall?.copyWith(
+                          fontFeatures: const [FontFeature.tabularFigures()],
                         ),
                       ),
                     ],
                   ),
                 ),
-                ElevatedButton.icon(
-                  onPressed: _selectedFormat != null
-                      ? () {
-                          Navigator.of(context).pop();
-                          widget.onDownloadSelected(_selectedFormat!);
-                        }
-                      : null,
-                  icon: const Icon(Icons.download_rounded, size: 18),
-                  label: const Text('Download'),
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: AppColors.primary,
-                    foregroundColor: Colors.white,
-                    padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
+                const SizedBox(width: AppSpacing.md),
+                SizedBox(
+                  width: 150,
+                  child: AppGradientButton(
+                    label: 'Download',
+                    icon: Icons.download_rounded,
+                    height: 46,
+                    onPressed: (_selectedFormat != null && !isInProgress)
+                        ? () {
+                            Navigator.of(context).pop();
+                            widget.onDownloadSelected(_selectedFormat!);
+                          }
+                        : null,
                   ),
                 ),
               ],
@@ -265,120 +382,98 @@ class _MediaPreviewSheetState extends State<MediaPreviewSheet>
   }
 
   Widget _buildFormatList(List<MediaFormat> formats, {required bool isVideo}) {
+    final tokens = context.tokens;
+
     if (formats.isEmpty) {
-      return Center(
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            Icon(
-              isVideo ? Icons.videocam_off_rounded : Icons.music_off_rounded,
-              size: 40,
-              color: AppColors.textMuted,
-            ),
-            const SizedBox(height: 8),
-            Text(
-              isVideo ? 'No video formats available' : 'No audio formats available',
-              style: const TextStyle(color: AppColors.textSecondary, fontSize: 13),
-            ),
-          ],
-        ),
+      return AppEmptyState(
+        icon: isVideo ? Icons.videocam_off_rounded : Icons.music_off_rounded,
+        title: isVideo ? 'No video formats' : 'No audio formats',
+        subtitle: isVideo
+            ? 'Try the Audio tab for audio-only streams'
+            : 'No standalone audio streams available',
       );
     }
 
-    return ListView.builder(
-      padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 4),
+    return ListView.separated(
+      padding: const EdgeInsets.fromLTRB(
+        AppSpacing.xl,
+        0,
+        AppSpacing.xl,
+        AppSpacing.md,
+      ),
       itemCount: formats.length,
+      separatorBuilder: (_, _) => const SizedBox(height: AppSpacing.sm),
       itemBuilder: (context, index) {
         final format = formats[index];
         final isSelected = _selectedFormat == format;
 
-        return Container(
-          margin: const EdgeInsets.only(bottom: 8),
-          child: Material(
-            color: isSelected
-                ? AppColors.primary.withAlpha(35)
-                : AppColors.surfaceElevated,
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(12),
-              side: BorderSide(
-                color: isSelected ? AppColors.primary : AppColors.border,
-                width: isSelected ? 1.5 : 1.0,
-              ),
+        return Material(
+          color: isSelected
+              ? tokens.primary.withAlpha(24)
+              : tokens.surfaceElevated,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(AppRadius.md),
+            side: BorderSide(
+              color: isSelected ? tokens.primary : tokens.border,
+              width: isSelected ? 1.5 : 1.0,
             ),
-            clipBehavior: Clip.antiAlias,
-            child: ListTile(
-              dense: true,
-              onTap: () => setState(() => _selectedFormat = format),
-              leading: Container(
-                padding: const EdgeInsets.all(8),
-                decoration: BoxDecoration(
-                  color: isSelected
-                      ? AppColors.primary.withAlpha(50)
-                      : AppColors.surfaceHighlight,
-                  borderRadius: BorderRadius.circular(8),
-                ),
-                child: Icon(
-                  isVideo ? Icons.hd_rounded : Icons.graphic_eq_rounded,
-                  size: 20,
-                  color: isSelected ? Colors.white : AppColors.textSecondary,
-                ),
+          ),
+          clipBehavior: Clip.antiAlias,
+          child: InkWell(
+            onTap: () => setState(() => _selectedFormat = format),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(
+                horizontal: AppSpacing.md,
+                vertical: 10,
               ),
-              title: Row(
+              child: Row(
                 children: [
-                  Text(
-                    format.qualityLabel,
-                    style: TextStyle(
-                      fontSize: 14,
-                      fontWeight: FontWeight.w600,
-                      color: isSelected ? Colors.white : AppColors.textPrimary,
-                    ),
+                  Icon(
+                    isSelected
+                        ? Icons.radio_button_checked_rounded
+                        : Icons.radio_button_off_rounded,
+                    color: isSelected ? tokens.primary : tokens.textMuted,
+                    size: 20,
                   ),
-                  const SizedBox(width: 8),
-                  Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                    decoration: BoxDecoration(
-                      color: AppColors.surfaceHighlight,
-                      borderRadius: BorderRadius.circular(4),
-                    ),
-                    child: Text(
-                      format.extension.toUpperCase(),
-                      style: const TextStyle(
-                        fontSize: 10,
-                        fontWeight: FontWeight.w600,
-                        color: AppColors.textSecondary,
-                      ),
-                    ),
-                  ),
-                  if (format.requiresMuxing) ...[
-                    const SizedBox(width: 6),
-                    Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                      decoration: BoxDecoration(
-                        color: AppColors.secondary.withAlpha(40),
-                        borderRadius: BorderRadius.circular(4),
-                      ),
-                      child: const Text(
-                        'HD Merged',
-                        style: TextStyle(
-                          fontSize: 9,
-                          fontWeight: FontWeight.w600,
-                          color: AppColors.secondaryLight,
+                  const SizedBox(width: AppSpacing.md),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(
+                          children: [
+                            Text(
+                              format.qualityLabel,
+                              style: context.textTheme.titleSmall?.copyWith(
+                                color: isSelected ? tokens.primarySoft : tokens.textPrimary,
+                              ),
+                            ),
+                            const SizedBox(width: AppSpacing.sm),
+                            AppStatusPill(
+                              label: format.extension.toUpperCase(),
+                              color: tokens.textSecondary,
+                            ),
+                            if (format.requiresMuxing) ...[
+                              const SizedBox(width: 6),
+                              AppStatusPill(
+                                label: 'HD Muxed',
+                                color: tokens.info,
+                              ),
+                            ],
+                          ],
                         ),
-                      ),
+                        const SizedBox(height: 2),
+                        Text(
+                          format.formattedSize,
+                          style: context.textTheme.bodySmall?.copyWith(
+                            color: tokens.textMuted,
+                            fontFeatures: const [FontFeature.tabularFigures()],
+                          ),
+                        ),
+                      ],
                     ),
-                  ],
+                  ),
                 ],
-              ),
-              subtitle: Text(
-                format.formattedSize,
-                style: const TextStyle(fontSize: 12, color: AppColors.textMuted),
-              ),
-              trailing: Icon(
-                isSelected
-                    ? Icons.radio_button_checked_rounded
-                    : Icons.radio_button_off_rounded,
-                color: isSelected ? AppColors.primary : AppColors.textMuted,
-                size: 22,
               ),
             ),
           ),

@@ -39,6 +39,11 @@ app.*.symbols
 # Obfuscation related
 app.*.map.json
 
+# Python backend
+backend/.venv/
+**/__pycache__/
+.pytest_cache/
+
 # Android Studio will place build artifacts here
 /android/app/debug
 /android/app/profile

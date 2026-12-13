@@ -4,9 +4,11 @@ import 'package:open_filex/open_filex.dart';
 import 'package:share_plus/share_plus.dart';
 import '../core/storage/database_helper.dart';
 import '../models/download_task.dart';
+import '../services/api/backend_api_client.dart';
 import '../services/download/download_engine.dart';
 import '../services/download/download_queue_manager.dart';
 import '../services/extraction/extractors/youtube_extractor.dart';
+import 'settings_provider.dart';
 
 class DownloadTasksNotifier extends Notifier<List<DownloadTask>> {
   @override
@@ -85,7 +87,7 @@ class DownloadTasksNotifier extends Notifier<List<DownloadTask>> {
           status: DownloadStatus.queued,
           progress: 0.0,
           downloadedBytes: 0,
-          errorMessage: null,
+          clearError: true,
         );
       }
       return task;
@@ -94,6 +96,15 @@ class DownloadTasksNotifier extends Notifier<List<DownloadTask>> {
 
   void removeTask(String id) {
     state = state.where((task) => task.id != id).toList();
+  }
+
+  List<DownloadTask> get tasks => List.unmodifiable(state);
+
+  DownloadTask? findTask(String id) {
+    for (final task in state) {
+      if (task.id == id) return task;
+    }
+    return null;
   }
 
   Future<void> openFile(DownloadTask task) async {
@@ -121,9 +132,32 @@ final downloadTasksProvider =
 
 final downloadQueueManagerProvider = Provider<DownloadQueueManager>((ref) {
   final notifier = ref.watch(downloadTasksProvider.notifier);
+  final initialSettings = ref.read(settingsProvider);
   final ytExtractor = YouTubeExtractor();
+  ref.onDispose(ytExtractor.close);
+
+  String? resolveBackendUrl(AppSettings s) =>
+      s.backendApiUrl.trim().isNotEmpty ? s.backendApiUrl.trim() : null;
+
   final engine = DownloadEngine(
+    youtubeExtractor: ytExtractor,
+    backendApiClient: BackendApiClient(),
+    backendBaseUrl: resolveBackendUrl(initialSettings),
     onRefreshFormat: (url, format) => ytExtractor.refreshFormat(url, format),
   );
-  return DownloadQueueManager(notifier: notifier, engine: engine);
+
+  final manager = DownloadQueueManager(
+    notifier: notifier,
+    engine: engine,
+    maxConcurrency: initialSettings.maxConcurrentDownloads,
+    wifiOnly: initialSettings.wifiOnly,
+  );
+
+  ref.listen<AppSettings>(settingsProvider, (previous, next) {
+    manager.setMaxConcurrency(next.maxConcurrentDownloads);
+    manager.setWifiOnly(next.wifiOnly);
+    manager.setBackendBaseUrl(resolveBackendUrl(next));
+  });
+
+  return manager;
 });

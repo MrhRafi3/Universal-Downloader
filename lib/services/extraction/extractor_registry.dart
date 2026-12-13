@@ -5,42 +5,30 @@ import '../../models/platform_type.dart';
 import '../../providers/settings_provider.dart';
 import 'extractors/backend_extractor.dart';
 import 'extractors/base_extractor.dart';
-import 'extractors/dailymotion_extractor.dart';
 import 'extractors/direct_extractor.dart';
 import 'extractors/facebook_extractor.dart';
-import 'extractors/generic_extractor.dart';
 import 'extractors/instagram_extractor.dart';
-import 'extractors/pinterest_extractor.dart';
-import 'extractors/reddit_extractor.dart';
-import 'extractors/tiktok_extractor.dart';
-import 'extractors/twitter_extractor.dart';
-import 'extractors/vimeo_extractor.dart';
 import 'extractors/youtube_extractor.dart';
 import 'platform_detector.dart';
 
 class ExtractorRegistry {
   final List<BaseExtractor> _extractors;
   final BackendExtractor? backendExtractor;
+  final bool preferBackendForAll;
 
   ExtractorRegistry({
     List<BaseExtractor>? extractors,
     this.backendExtractor,
+    this.preferBackendForAll = false,
   }) : _extractors = extractors ??
             [
               YouTubeExtractor(),
               DirectExtractor(),
-              RedditExtractor(),
-              VimeoExtractor(),
-              DailymotionExtractor(),
               InstagramExtractor(),
               FacebookExtractor(),
-              TikTokExtractor(),
-              TwitterExtractor(),
-              PinterestExtractor(),
-              GenericExtractor(),
             ];
 
-  PlatformType detectPlatform(String url) {
+  PlatformType? detectPlatform(String url) {
     return PlatformDetector.detectPlatform(url);
   }
 
@@ -50,7 +38,9 @@ class ExtractorRegistry {
         return extractor;
       }
     }
-    throw const UnsupportedUrlException('No suitable media extractor found for this link.');
+    throw const UnsupportedUrlException(
+      'Unsupported link. Supported sources: YouTube, Facebook, Instagram, and direct media URLs.',
+    );
   }
 
   Future<MediaMetadata> extract(String rawUrl) async {
@@ -59,21 +49,37 @@ class ExtractorRegistry {
       throw const UnsupportedUrlException('Invalid URL format. Please enter a valid web link.');
     }
 
+    final platform = PlatformDetector.detectPlatform(trimmed);
+    if (platform == null) {
+      throw const UnsupportedUrlException(
+        'Unsupported platform. Only YouTube, Facebook, Instagram, and direct media URLs are supported.',
+      );
+    }
+
     final uri = Uri.parse(trimmed);
 
-    // If backend extractor is active and not a direct media link, try backend first
-    if (backendExtractor != null) {
-      final pathLower = uri.path.toLowerCase();
-      final isDirect = pathLower.endsWith('.mp4') ||
-          pathLower.endsWith('.mp3') ||
-          pathLower.endsWith('.webm') ||
-          pathLower.endsWith('.m4a');
-      if (!isDirect) {
-        try {
-          return await backendExtractor!.extract(uri);
-        } catch (_) {
-          // Seamlessly fall back to on-device extractor if backend is unreachable or fails
-        }
+    // Instagram ALWAYS routes automatically through the backend extractor (never falls back to on-device stub)
+    if (platform == PlatformType.instagram) {
+      if (backendExtractor == null) {
+        throw const NetworkExtractionException(
+          'Instagram downloads are currently unavailable. Check your connection or server settings in Settings → Advanced.',
+        );
+      }
+      return await backendExtractor!.extract(uri);
+    }
+
+    // For YouTube/Facebook, use backend first only when preferBackendForAll is enabled
+    if (preferBackendForAll && backendExtractor != null && platform != PlatformType.direct) {
+      try {
+        return await backendExtractor!.extract(uri);
+      } on UnsupportedUrlException {
+        rethrow;
+      } on PrivateContentException {
+        rethrow;
+      } on ContentUnavailableException {
+        rethrow;
+      } catch (_) {
+        // Fall back to on-device extractor if backend is unreachable
       }
     }
 
@@ -84,9 +90,11 @@ class ExtractorRegistry {
 
 final extractorRegistryProvider = Provider<ExtractorRegistry>((ref) {
   final settings = ref.watch(settingsProvider);
-  BackendExtractor? backendExtractor;
-  if (settings.useBackendExtractor && settings.backendApiUrl.isNotEmpty) {
-    backendExtractor = BackendExtractor(backendUrl: settings.backendApiUrl);
-  }
-  return ExtractorRegistry(backendExtractor: backendExtractor);
+  final trimmedUrl = settings.backendApiUrl.trim();
+  final backendExtractor =
+      trimmedUrl.isNotEmpty ? BackendExtractor(backendUrl: trimmedUrl) : null;
+  return ExtractorRegistry(
+    backendExtractor: backendExtractor,
+    preferBackendForAll: settings.useBackendExtractor,
+  );
 });

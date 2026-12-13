@@ -27,62 +27,30 @@ class PlatformDetector {
     return _mediaExtensions.any((ext) => path.endsWith(ext));
   }
 
-  static PlatformType detectPlatform(String url) {
+  static bool isSupportedUrl(String url) => detectPlatform(url) != null;
+
+  static PlatformType? detectPlatform(String url) {
     final uri = parseUri(url);
-    if (uri == null) return PlatformType.generic;
+    if (uri == null) return null;
 
     final host = uri.host.toLowerCase();
 
-    // YouTube
     if (host.contains('youtube.com') || host.contains('youtu.be')) {
       return PlatformType.youtube;
     }
 
-    // Instagram
-    if (host.contains('instagram.com')) {
-      return PlatformType.instagram;
-    }
-
-    // Facebook
     if (host.contains('facebook.com') || host.contains('fb.watch') || host.contains('fb.com')) {
       return PlatformType.facebook;
     }
 
-    // TikTok
-    if (host.contains('tiktok.com')) {
-      return PlatformType.tiktok;
+    if (host.contains('instagram.com')) {
+      return PlatformType.instagram;
     }
 
-    // Twitter / X
-    if (host.contains('twitter.com') || host.contains('x.com')) {
-      return PlatformType.twitter;
-    }
-
-    // Reddit
-    if (host.contains('reddit.com') || host.contains('redd.it')) {
-      return PlatformType.reddit;
-    }
-
-    // Vimeo
-    if (host.contains('vimeo.com')) {
-      return PlatformType.vimeo;
-    }
-
-    // Dailymotion
-    if (host.contains('dailymotion.com') || host.contains('dai.ly')) {
-      return PlatformType.dailymotion;
-    }
-
-    // Pinterest
-    if (host.contains('pinterest.com') || host.contains('pin.it')) {
-      return PlatformType.pinterest;
-    }
-
-    // Direct Media
     if (isDirectMediaUrl(url)) {
       return PlatformType.direct;
     }
 
-    return PlatformType.generic;
+    return null;
   }
 }

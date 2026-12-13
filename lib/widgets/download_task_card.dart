@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
-import '../core/constants/app_colors.dart';
+import '../core/theme/app_tokens.dart';
 import '../models/download_task.dart';
+import 'app_primitives.dart';
 
 class DownloadTaskCard extends StatelessWidget {
   final DownloadTask task;
@@ -24,239 +25,220 @@ class DownloadTaskCard extends StatelessWidget {
     this.onDelete,
   });
 
-  Color _getStatusColor() {
+  Color _getStatusColor(AppColorTokens tokens) {
     switch (task.status) {
       case DownloadStatus.downloading:
-        return AppColors.primaryLight;
+        return tokens.primarySoft;
       case DownloadStatus.processing:
-        return AppColors.secondaryLight;
+        return tokens.info;
       case DownloadStatus.completed:
-        return AppColors.success;
+        return tokens.success;
       case DownloadStatus.paused:
-        return AppColors.warning;
+        return tokens.warning;
       case DownloadStatus.failed:
       case DownloadStatus.cancelled:
-        return AppColors.error;
+        return tokens.error;
       case DownloadStatus.queued:
-        return AppColors.textMuted;
+        return tokens.textMuted;
     }
   }
 
   @override
   Widget build(BuildContext context) {
-    final statusColor = _getStatusColor();
+    final tokens = context.tokens;
+    final statusColor = _getStatusColor(tokens);
 
-    return Container(
-      margin: const EdgeInsets.only(bottom: 12),
-      padding: const EdgeInsets.all(14),
-      decoration: BoxDecoration(
-        color: AppColors.surface,
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(
-          color: task.status == DownloadStatus.downloading
-              ? AppColors.primary.withAlpha(80)
-              : AppColors.border,
-        ),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              // Thumbnail or icon
-              ClipRRect(
-                borderRadius: BorderRadius.circular(10),
-                child: Container(
-                  width: 52,
-                  height: 52,
-                  color: AppColors.surfaceElevated,
-                  child: task.thumbnailUrl != null && task.thumbnailUrl!.isNotEmpty
-                      ? Image.network(
-                          task.thumbnailUrl!,
-                          fit: BoxFit.cover,
-                          errorBuilder: (_, _, _) => Icon(
-                            task.platform.icon,
-                            color: task.platform.brandColor,
-                            size: 24,
+    return Padding(
+      padding: const EdgeInsets.only(bottom: AppSpacing.md),
+      child: AppSurfaceCard(
+        borderRadius: AppRadius.xl,
+        padding: const EdgeInsets.all(AppSpacing.md),
+        borderColor: task.status == DownloadStatus.downloading
+            ? tokens.primary.withAlpha(90)
+            : tokens.border,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                ClipRRect(
+                  borderRadius: BorderRadius.circular(AppRadius.md),
+                  child: Container(
+                    width: 68,
+                    height: 48,
+                    color: tokens.surfaceElevated,
+                    alignment: Alignment.center,
+                    child: task.thumbnailUrl != null && task.thumbnailUrl!.isNotEmpty
+                        ? Image.network(
+                            task.thumbnailUrl!,
+                            fit: BoxFit.cover,
+                            width: 68,
+                            height: 48,
+                            errorBuilder: (_, _, _) => AppPlatformBadge(
+                              platform: task.platform,
+                              size: 26,
+                            ),
+                          )
+                        : AppPlatformBadge(
+                            platform: task.platform,
+                            size: 26,
                           ),
-                        )
-                      : Icon(
-                          task.platform.icon,
-                          color: task.platform.brandColor,
-                          size: 24,
-                        ),
+                  ),
+                ),
+                const SizedBox(width: AppSpacing.md),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        task.title,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: context.textTheme.titleSmall?.copyWith(fontSize: 13.5),
+                      ),
+                      const SizedBox(height: 6),
+                      Wrap(
+                        spacing: 8,
+                        runSpacing: 4,
+                        crossAxisAlignment: WrapCrossAlignment.center,
+                        children: [
+                          AppStatusPill(
+                            label: task.status.displayName,
+                            color: statusColor,
+                          ),
+                          Text(
+                            '${task.format.qualityLabel} • ${task.format.extension.toUpperCase()}',
+                            style: context.textTheme.bodySmall?.copyWith(color: tokens.textMuted),
+                          ),
+                        ],
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+
+            if (task.status == DownloadStatus.downloading ||
+                task.status == DownloadStatus.paused ||
+                task.status == DownloadStatus.processing) ...[
+              const SizedBox(height: AppSpacing.md),
+              ClipRRect(
+                borderRadius: BorderRadius.circular(AppRadius.pill),
+                child: LinearProgressIndicator(
+                  value: task.status == DownloadStatus.processing ? null : task.progress,
+                  minHeight: 6,
+                  backgroundColor: tokens.surfaceSubtle,
+                  valueColor: AlwaysStoppedAnimation<Color>(statusColor),
                 ),
               ),
-              const SizedBox(width: 12),
-              // Title and platform info
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
+              const SizedBox(height: AppSpacing.sm),
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  Text(
+                    task.status == DownloadStatus.processing
+                        ? 'Merging video & audio...'
+                        : '${task.formattedProgress} • ${task.formattedSizeProgress}',
+                    style: context.textTheme.bodySmall?.copyWith(
+                      fontFeatures: const [FontFeature.tabularFigures()],
+                    ),
+                  ),
+                  if (task.status == DownloadStatus.downloading)
                     Text(
-                      task.title,
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                        fontSize: 13,
+                      '${task.formattedSpeed}${task.formattedEta.isNotEmpty ? " • ${task.formattedEta}" : ""}',
+                      style: TextStyle(
+                        fontSize: 12,
                         fontWeight: FontWeight.w600,
-                        color: AppColors.textPrimary,
+                        color: tokens.primarySoft,
+                        fontFeatures: const [FontFeature.tabularFigures()],
                       ),
                     ),
-                    const SizedBox(height: 4),
-                    Row(
-                      children: [
-                        Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                          decoration: BoxDecoration(
-                            color: statusColor.withAlpha(30),
-                            borderRadius: BorderRadius.circular(6),
-                          ),
-                          child: Text(
-                            task.status.displayName,
-                            style: TextStyle(
-                              fontSize: 10,
-                              fontWeight: FontWeight.w600,
-                              color: statusColor,
-                            ),
-                          ),
-                        ),
-                        const SizedBox(width: 8),
-                        Text(
-                          '${task.format.qualityLabel} • ${task.format.extension.toUpperCase()}',
-                          style: const TextStyle(
-                            fontSize: 11,
-                            color: AppColors.textSecondary,
-                          ),
-                        ),
-                      ],
+                ],
+              ),
+            ],
+
+            if (task.status == DownloadStatus.failed && task.errorMessage != null) ...[
+              const SizedBox(height: AppSpacing.sm),
+              Container(
+                width: double.infinity,
+                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+                decoration: BoxDecoration(
+                  color: tokens.error.withAlpha(20),
+                  borderRadius: BorderRadius.circular(AppRadius.sm),
+                  border: Border.all(color: tokens.error.withAlpha(60)),
+                ),
+                child: Text(
+                  task.errorMessage!,
+                  style: TextStyle(fontSize: 12, color: tokens.error),
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ),
+            ],
+
+            const SizedBox(height: AppSpacing.sm),
+            Row(
+              mainAxisAlignment: MainAxisAlignment.end,
+              children: [
+                if (task.status == DownloadStatus.downloading && onPause != null)
+                  IconButton(
+                    icon: const Icon(Icons.pause_rounded, size: 20),
+                    color: tokens.warning,
+                    onPressed: onPause,
+                    tooltip: 'Pause',
+                  ),
+                if (task.status == DownloadStatus.paused && onResume != null)
+                  IconButton(
+                    icon: const Icon(Icons.play_arrow_rounded, size: 22),
+                    color: tokens.primarySoft,
+                    onPressed: onResume,
+                    tooltip: 'Resume',
+                  ),
+                if ((task.status == DownloadStatus.downloading ||
+                        task.status == DownloadStatus.paused ||
+                        task.status == DownloadStatus.queued) &&
+                    onCancel != null)
+                  IconButton(
+                    icon: const Icon(Icons.close_rounded, size: 20),
+                    color: tokens.error,
+                    onPressed: onCancel,
+                    tooltip: 'Cancel',
+                  ),
+                if (task.status == DownloadStatus.failed && onRetry != null)
+                  TextButton.icon(
+                    icon: const Icon(Icons.refresh_rounded, size: 17),
+                    label: const Text('Retry'),
+                    onPressed: onRetry,
+                  ),
+                if (task.status == DownloadStatus.completed) ...[
+                  if (onOpen != null)
+                    OutlinedButton.icon(
+                      icon: const Icon(Icons.play_arrow_rounded, size: 18),
+                      label: const Text('Open'),
+                      onPressed: onOpen,
+                    ),
+                  if (onShare != null) ...[
+                    const SizedBox(width: 4),
+                    IconButton(
+                      icon: const Icon(Icons.share_outlined, size: 20),
+                      color: tokens.textSecondary,
+                      onPressed: onShare,
+                      tooltip: 'Share',
                     ),
                   ],
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 12),
-
-          // Progress bar
-          if (task.status == DownloadStatus.downloading ||
-              task.status == DownloadStatus.paused ||
-              task.status == DownloadStatus.processing) ...[
-            ClipRRect(
-              borderRadius: BorderRadius.circular(4),
-              child: LinearProgressIndicator(
-                value: task.status == DownloadStatus.processing ? null : task.progress,
-                minHeight: 6,
-                backgroundColor: AppColors.surfaceHighlight,
-                valueColor: AlwaysStoppedAnimation<Color>(statusColor),
-              ),
-            ),
-            const SizedBox(height: 8),
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                Text(
-                  task.status == DownloadStatus.processing
-                      ? 'Merging video & audio streams...'
-                      : '${task.formattedProgress} • ${task.formattedSizeProgress}',
-                  style: const TextStyle(fontSize: 11, color: AppColors.textSecondary),
-                ),
-                if (task.status == DownloadStatus.downloading)
-                  Text(
-                    '${task.formattedSpeed}  ${task.formattedEta.isNotEmpty ? "(${task.formattedEta})" : ""}',
-                    style: const TextStyle(
-                      fontSize: 11,
-                      fontWeight: FontWeight.w600,
-                      color: AppColors.primaryLight,
-                    ),
-                  ),
-              ],
-            ),
-          ],
-
-          // Error message if failed
-          if (task.status == DownloadStatus.failed && task.errorMessage != null) ...[
-            Padding(
-              padding: const EdgeInsets.only(top: 4, bottom: 4),
-              child: Text(
-                task.errorMessage!,
-                style: const TextStyle(fontSize: 11, color: AppColors.error),
-                maxLines: 2,
-                overflow: TextOverflow.ellipsis,
-              ),
-            ),
-          ],
-
-          const SizedBox(height: 8),
-
-          // Control buttons
-          Row(
-            mainAxisAlignment: MainAxisAlignment.end,
-            children: [
-              if (task.status == DownloadStatus.downloading && onPause != null)
-                IconButton(
-                  icon: const Icon(Icons.pause_circle_outline_rounded, size: 20),
-                  color: AppColors.warning,
-                  onPressed: onPause,
-                  tooltip: 'Pause',
-                ),
-              if (task.status == DownloadStatus.paused && onResume != null)
-                IconButton(
-                  icon: const Icon(Icons.play_circle_outline_rounded, size: 20),
-                  color: AppColors.primaryLight,
-                  onPressed: onResume,
-                  tooltip: 'Resume',
-                ),
-              if ((task.status == DownloadStatus.downloading ||
-                      task.status == DownloadStatus.paused ||
-                      task.status == DownloadStatus.queued) &&
-                  onCancel != null)
-                IconButton(
-                  icon: const Icon(Icons.cancel_outlined, size: 20),
-                  color: AppColors.error,
-                  onPressed: onCancel,
-                  tooltip: 'Cancel',
-                ),
-              if (task.status == DownloadStatus.failed && onRetry != null)
-                TextButton.icon(
-                  icon: const Icon(Icons.refresh_rounded, size: 16),
-                  label: const Text('Retry', style: TextStyle(fontSize: 12)),
-                  style: TextButton.styleFrom(foregroundColor: AppColors.primaryLight),
-                  onPressed: onRetry,
-                ),
-              if (task.status == DownloadStatus.completed) ...[
-                if (onOpen != null)
-                  ElevatedButton.icon(
-                    icon: const Icon(Icons.play_arrow_rounded, size: 16),
-                    label: const Text('Open', style: TextStyle(fontSize: 12)),
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: AppColors.surfaceElevated,
-                      foregroundColor: Colors.white,
-                      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-                      minimumSize: Size.zero,
-                    ),
-                    onPressed: onOpen,
-                  ),
-                const SizedBox(width: 6),
-                if (onShare != null)
+                ],
+                if (onDelete != null)
                   IconButton(
-                    icon: const Icon(Icons.share_rounded, size: 18),
-                    color: AppColors.textSecondary,
-                    onPressed: onShare,
-                    tooltip: 'Share',
+                    icon: const Icon(Icons.delete_outline_rounded, size: 20),
+                    color: tokens.textMuted,
+                    onPressed: onDelete,
+                    tooltip: 'Delete',
                   ),
               ],
-              if (onDelete != null)
-                IconButton(
-                  icon: const Icon(Icons.delete_outline_rounded, size: 18),
-                  color: AppColors.textMuted,
-                  onPressed: onDelete,
-                  tooltip: 'Remove',
-                ),
-            ],
-          ),
-        ],
+            ),
+          ],
+        ),
       ),
     );
   }

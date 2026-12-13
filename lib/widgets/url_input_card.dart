@@ -1,12 +1,14 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import '../core/constants/app_colors.dart';
+import '../core/theme/app_tokens.dart';
 import '../models/platform_type.dart';
+import 'app_primitives.dart';
 
 class UrlInputCard extends StatelessWidget {
   final TextEditingController controller;
   final bool isLoading;
   final PlatformType? detectedPlatform;
+  final String? validationError;
   final VoidCallback onSubmit;
   final VoidCallback onClear;
   final ValueChanged<String> onChanged;
@@ -16,6 +18,7 @@ class UrlInputCard extends StatelessWidget {
     required this.controller,
     required this.isLoading,
     this.detectedPlatform,
+    this.validationError,
     required this.onSubmit,
     required this.onClear,
     required this.onChanged,
@@ -32,116 +35,197 @@ class UrlInputCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: AppColors.surface,
-        borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: AppColors.border),
-      ),
+    final tokens = context.tokens;
+    final hasText = controller.text.trim().isNotEmpty;
+    final isInProgressPlatform = detectedPlatform?.isInProgress ?? false;
+    final headerColor = detectedPlatform?.brandColor ?? tokens.primary;
+
+    return AppSurfaceCard(
+      borderRadius: 22,
+      padding: const EdgeInsets.all(AppSpacing.lg),
+      borderColor: validationError != null
+          ? tokens.error.withAlpha(140)
+          : isInProgressPlatform
+              ? tokens.warning.withAlpha(115)
+              : (detectedPlatform != null ? headerColor.withAlpha(110) : tokens.border),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Row(
             children: [
               Container(
-                padding: const EdgeInsets.all(8),
+                width: 44,
+                height: 44,
                 decoration: BoxDecoration(
-                  color: (detectedPlatform?.brandColor ?? AppColors.primary).withAlpha(30),
-                  borderRadius: BorderRadius.circular(10),
+                  color: detectedPlatform != null
+                      ? headerColor.withAlpha(26)
+                      : tokens.pillHighlight,
+                  shape: BoxShape.circle,
                 ),
-                child: Icon(
-                  detectedPlatform?.icon ?? Icons.link_rounded,
-                  size: 20,
-                  color: detectedPlatform?.brandColor ?? AppColors.primaryLight,
+                alignment: Alignment.center,
+                child: detectedPlatform != null
+                    ? AppPlatformBadge(platform: detectedPlatform!, size: 22)
+                    : Icon(
+                        Icons.link_rounded,
+                        size: 21,
+                        color: tokens.primary,
+                      ),
+              ),
+              const SizedBox(width: AppSpacing.md),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        Flexible(
+                          child: Text(
+                            detectedPlatform != null
+                                ? detectedPlatform!.displayName
+                                : 'Paste Media Link',
+                            overflow: TextOverflow.ellipsis,
+                            style: context.textTheme.titleSmall?.copyWith(
+                              fontSize: 15.5,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                        ),
+                        if (detectedPlatform?.isBeta ?? false) ...[
+                          const SizedBox(width: 6),
+                          const AppBetaBadge(label: 'Beta'),
+                        ],
+                      ],
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      detectedPlatform != null
+                          ? (isInProgressPlatform ? 'In Progress' : 'Ready to analyze')
+                          : 'YouTube, Facebook, Instagram, or direct MP4/MP3',
+                      style: context.textTheme.bodySmall?.copyWith(
+                        color: isInProgressPlatform ? tokens.warning : tokens.textMuted,
+                        fontWeight: isInProgressPlatform ? FontWeight.w600 : FontWeight.w400,
+                      ),
+                    ),
+                  ],
                 ),
               ),
-              const SizedBox(width: 10),
-              Expanded(
-                child: Text(
-                  detectedPlatform != null
-                      ? 'Detected: ${detectedPlatform!.displayName}'
-                      : 'Paste Video / Audio Link',
-                  style: TextStyle(
-                    fontSize: 14,
-                    fontWeight: FontWeight.w600,
-                    color: detectedPlatform != null
-                        ? Colors.white
-                        : AppColors.textSecondary,
+              if (hasText)
+                IconButton(
+                  onPressed: isLoading ? null : onClear,
+                  icon: Icon(Icons.close_rounded, size: 19, color: tokens.textMuted),
+                  tooltip: 'Clear link',
+                ),
+              const SizedBox(width: 2),
+              Material(
+                color: tokens.pillHighlight,
+                borderRadius: BorderRadius.circular(AppRadius.md),
+                clipBehavior: Clip.antiAlias,
+                child: InkWell(
+                  onTap: isLoading ? null : _handlePaste,
+                  child: SizedBox(
+                    width: 40,
+                    height: 40,
+                    child: Icon(
+                      Icons.content_paste_rounded,
+                      size: 19,
+                      color: tokens.primary,
+                    ),
                   ),
                 ),
-              ),
-              if (controller.text.isNotEmpty)
-                IconButton(
-                  onPressed: onClear,
-                  icon: const Icon(Icons.clear_rounded, size: 20, color: AppColors.textMuted),
-                  padding: EdgeInsets.zero,
-                  constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
-                ),
-              IconButton(
-                onPressed: _handlePaste,
-                icon: const Icon(Icons.content_paste_rounded, size: 20, color: AppColors.primaryLight),
-                tooltip: 'Paste from clipboard',
-                padding: EdgeInsets.zero,
-                constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
               ),
             ],
           ),
-          const SizedBox(height: 12),
+          const SizedBox(height: AppSpacing.md),
           TextField(
             controller: controller,
+            enabled: !isLoading,
             onChanged: onChanged,
-            onSubmitted: (_) => onSubmit(),
-            style: const TextStyle(fontSize: 14, color: AppColors.textPrimary),
+            onSubmitted: (_) {
+              if (!isInProgressPlatform) onSubmit();
+            },
+            textInputAction: TextInputAction.go,
+            keyboardType: TextInputType.url,
+            autocorrect: false,
+            style: context.textTheme.bodyMedium,
             decoration: InputDecoration(
-              hintText: 'https://www.youtube.com/watch?v=... or direct link',
-              hintStyle: const TextStyle(color: AppColors.textMuted, fontSize: 13),
+              hintText: 'https://youtube.com/watch?v=...',
+              errorText: validationError,
+              prefixIcon: Icon(
+                Icons.play_arrow_outlined,
+                size: 21,
+                color: tokens.primary,
+              ),
               filled: true,
-              fillColor: AppColors.surfaceElevated,
-              contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
+              fillColor: tokens.inputFill,
               border: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(12),
-                borderSide: const BorderSide(color: AppColors.border),
+                borderRadius: BorderRadius.circular(14),
+                borderSide: BorderSide(color: tokens.border),
               ),
               enabledBorder: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(12),
-                borderSide: const BorderSide(color: AppColors.border),
+                borderRadius: BorderRadius.circular(14),
+                borderSide: BorderSide(color: tokens.border),
               ),
               focusedBorder: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(12),
-                borderSide: const BorderSide(color: AppColors.primary, width: 1.5),
+                borderRadius: BorderRadius.circular(14),
+                borderSide: BorderSide(color: tokens.primary, width: 1.5),
               ),
             ),
           ),
-          const SizedBox(height: 14),
-          ElevatedButton(
-            onPressed: isLoading ? null : onSubmit,
-            style: ElevatedButton.styleFrom(
-              backgroundColor: AppColors.primary,
-              foregroundColor: Colors.white,
-              padding: const EdgeInsets.symmetric(vertical: 14),
-              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-            ),
-            child: isLoading
-                ? const SizedBox(
-                    height: 20,
-                    width: 20,
-                    child: CircularProgressIndicator(
-                      strokeWidth: 2.5,
-                      valueColor: AlwaysStoppedAnimation<Color>(Colors.white),
-                    ),
-                  )
-                : const Row(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      Icon(Icons.download_rounded, size: 18),
-                      SizedBox(width: 8),
-                      Text(
-                        'Fetch & Preview Media',
-                        style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600),
-                      ),
-                    ],
+          if (isInProgressPlatform) ...[
+            const SizedBox(height: AppSpacing.md),
+            Container(
+              padding: const EdgeInsets.all(AppSpacing.md),
+              decoration: BoxDecoration(
+                color: tokens.warning.withAlpha(20),
+                borderRadius: BorderRadius.circular(AppRadius.md),
+                border: Border.all(color: tokens.warning.withAlpha(75)),
+              ),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Icon(
+                    Icons.info_outline_rounded,
+                    size: 18,
+                    color: tokens.warning,
                   ),
+                  const SizedBox(width: AppSpacing.sm),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(
+                          children: [
+                            AppStatusPill(
+                              label: 'In Progress',
+                              color: tokens.warning,
+                            ),
+                            const SizedBox(width: 6),
+                            const AppBetaBadge(label: 'Beta'),
+                          ],
+                        ),
+                        const SizedBox(height: 6),
+                        Text(
+                          PlatformType.instagramInProgressMessage,
+                          style: context.textTheme.bodySmall?.copyWith(
+                            color: tokens.textPrimary,
+                            height: 1.4,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+          const SizedBox(height: AppSpacing.md),
+          AppGradientButton(
+            label: 'Analyze Link',
+            icon: Icons.search_rounded,
+            showTrailingChevron: true,
+            isLoading: isLoading,
+            loadingLabel: 'Analyzing link...',
+            onPressed: (isLoading || isInProgressPlatform) ? null : onSubmit,
           ),
         ],
       ),

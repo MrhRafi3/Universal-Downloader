@@ -114,6 +114,7 @@ class DownloadTask {
     double? speedBytesPerSec,
     int? etaSeconds,
     String? errorMessage,
+    bool clearError = false,
     DateTime? completedAt,
     String? filePath,
     MediaFormat? format,
@@ -133,7 +134,7 @@ class DownloadTask {
       totalBytes: totalBytes ?? this.totalBytes,
       speedBytesPerSec: speedBytesPerSec ?? this.speedBytesPerSec,
       etaSeconds: etaSeconds ?? this.etaSeconds,
-      errorMessage: errorMessage ?? this.errorMessage,
+      errorMessage: clearError ? null : (errorMessage ?? this.errorMessage),
       createdAt: createdAt,
       completedAt: completedAt ?? this.completedAt,
     );
