@@ -1,437 +1,172 @@
-# Universal-Downloader — v1.0.0 Release Instructions
+# Universal-Downloader
 
-## 1. Project Information
+**A modern Android media downloader with a clean interface and support for multiple media platforms.**
 
-- **Project:** Universal-Downloader
-- **Repository:** https://github.com/MrhRafi3/Universal-Downloader.git
-- **GitHub Owner:** MrhRafi3
-- **Target Version:** 1.0.0
-- **Android Build Number:** 1
-- **Release Tag:** v1.0.0
-- **GitHub Release Title:** Universal-Downloader v1.0.0
-- **Target Platform:** Android
-- **Release Artifact:** Production-signed APK
+Universal-Downloader is an Android application built with Flutter, designed to make downloading supported online media simple and convenient. It provides a unified interface for supported platforms, download management, and media organization.
 
-## 2. Main Objective
+<p align="center">
+  <strong>YouTube · Facebook · Direct Media URLs</strong>
+</p>
 
-Prepare, build, verify, and publish the Universal-Downloader Android application as its first public GitHub release.
+---
 
-The workflow must:
+## Features
 
-1. Inspect the current repository state.
-2. Verify that the latest intended code is pushed to GitHub.
-3. Prepare release metadata.
-4. Run required quality checks.
-5. Build production APK files.
-6. Verify the generated APK artifacts.
-7. Create a GitHub release.
-8. Upload the verified APK files.
-9. Provide a final release report.
+- **YouTube Support** — Download supported YouTube media.
+- **Facebook Support** — Download supported Facebook media.
+- **Direct Media URLs** — Handle compatible direct media links.
+- **Download Management** — Track and manage download tasks.
+- **Download History** — Access previous download activities.
+- **Media Library** — Browse downloaded media in one place.
+- **Clipboard Integration** — Paste links conveniently.
+- **Share Integration** — Handle supported shared links.
+- **Modern UI** — Clean, rounded interface with a floating navigation bar.
+- **Light & Dark Themes** — Choose your preferred appearance.
 
-Execute the workflow sequentially and efficiently.
+## Platform Availability
 
-Do not repeat audits or perform unnecessary planning loops.
-
-## 3. Critical Project Rules
-
-- Preserve the existing application architecture.
-- Do not redesign or unnecessarily modify the UI.
-- Do not rewrite existing working functionality.
-- Do not modify unrelated backend code.
-- Do not remove existing dependencies without a genuine reason.
-- Do not introduce unnecessary dependencies.
-- Do not modify Instagram implementation.
-- Do not break YouTube or Facebook downloading.
-- Preserve existing user changes.
-- Never overwrite existing work without inspecting it.
-- Never expose credentials, tokens, signing passwords, or private keys.
-- Never commit `.env`, keystore files, passwords, or secrets.
-- Do not publish a debug APK as a production release.
-- Do not force-push Git history.
-
-## 4. Platform Availability Requirements
-
-The following platform status must remain unchanged:
-
-| Platform | Release Status |
+| Platform | Availability |
 |---|---|
 | YouTube | Supported |
 | Facebook | Supported |
 | Direct Media URLs | Supported where compatible |
 | Instagram | In Progress |
 
-Instagram requirements:
+**Instagram Notice:** Instagram downloading is currently under development. Instagram download actions are disabled until reliable support is available. Existing implementation is preserved for future development.
 
-- Keep Instagram visibly marked as In Progress.
-- Keep Instagram download actions disabled.
-- Preserve existing Instagram backend engines and implementation.
-- Keep the existing user-facing development notice.
-- Do not claim Instagram downloading works.
-- Do not spend time attempting to fix Instagram during this release.
+## Screenshots
 
-YouTube and Facebook functionality must remain unaffected.
+<!-- Add application screenshots here when available. -->
 
-## 5. Repository Inspection
+<!-- Example:
+<p align="center">
+  <img src="screenshots/home.png" width="250" />
+  <img src="screenshots/downloads.png" width="250" />
+  <img src="screenshots/library.png" width="250" />
+</p>
+-->
 
-Start from:
+## Tech Stack
 
-`~/Documents/PROJECTS/Universal-Downloader`
+- **Flutter** — Cross-platform application framework.
+- **Dart** — Application programming language.
+- **Riverpod** — State management.
+- **Dio** — HTTP networking.
+- **SQLite** — Local data storage.
+- **FastAPI** — Backend API.
+- **yt-dlp** — Media extraction and download engine.
 
-Run a minimal release-focused inspection.
+## Project Structure
 
-Check:
+```text
+Universal-Downloader/
+├── android/             # Android application configuration
+├── assets/              # Application assets
+├── lib/                 # Flutter application source
+├── backend/             # Backend service
+├── test/                # Application tests
+├── pubspec.yaml         # Flutter dependencies and metadata
+├── README.md            # Project documentation
+└── CHANGELOG.md         # Release history
+```
 
-- Current Git branch.
-- Working tree status.
-- Latest commit.
-- Git remote URL.
-- Whether the latest intended commit exists on GitHub.
-- Existing Git tags.
-- Existing GitHub releases.
-- `.gitignore` coverage.
-- Current `pubspec.yaml`.
-- Existing release documentation.
+*The structure above is a high-level overview; actual directories may vary by project version.*
 
-Expected remote:
+## Getting Started
 
-`https://github.com/MrhRafi3/Universal-Downloader.git`
+### Requirements
 
-Do not discard uncommitted changes.
+- Flutter SDK
+- Dart SDK
+- Android Studio or Android SDK
+- Git
 
-If unexpected changes or conflicts are found, inspect them before proceeding.
+### 1. Clone the Repository
 
-If the latest intended changes are not pushed, stop and report the exact Git issue rather than silently overwriting or force-pushing anything.
+```bash
+git clone https://github.com/MrhRafi3/Universal-Downloader.git
+cd Universal-Downloader
+```
 
-## 6. Release Metadata
+### 2. Install Flutter Dependencies
 
-Inspect `pubspec.yaml`.
+```bash
+flutter pub get
+```
 
-Set the application version to:
+### 3. Run the Application
 
-`version: 1.0.0+1`
+```bash
+flutter run
+```
 
-Preserve all other existing metadata and dependencies.
+### 4. Run Tests
 
-Ensure that the repository contains appropriate release documentation.
+```bash
+flutter analyze
+flutter test
+```
 
-If `CHANGELOG.md` does not exist, create it with verified version 1.0.0 features and limitations.
+## Backend
 
-Do not add unverified feature claims.
+Universal-Downloader uses a backend service for supported media extraction and downloading.
 
-## 7. GitHub Authentication
+The backend is located in the `backend/` directory.
 
-Check GitHub CLI authentication:
+Backend setup requirements and environment configuration should be followed according to the backend project files.
 
-`gh auth status`
+Do not expose API credentials, private configuration, or environment secrets.
 
-Verify that the authenticated account has permission to publish releases in:
+## Download
 
-`MrhRafi3/Universal-Downloader`
+Get the latest published Android release from:
 
-If authentication is unavailable, stop and request user action.
+**[GitHub Releases](https://github.com/MrhRafi3/Universal-Downloader/releases)**
 
-Never request or print a personal access token in the terminal output.
+Download the APK compatible with your Android device's CPU architecture.
 
-## 8. Android Release Signing
+## Roadmap
 
-Inspect the existing Android signing configuration.
+- [x] YouTube download support
+- [x] Facebook download support
+- [x] Direct media URL support where compatible
+- [x] Download management
+- [x] Download history and media library
+- [x] Light and dark themes
+- [x] Redesigned application interface
+- [ ] Instagram download support
+- [ ] Further reliability and performance improvements
+- [ ] Additional platform support
 
-Determine whether a valid production signing setup already exists.
+## Contributing
 
-Check:
+Contributions, bug reports, and feature suggestions are welcome.
 
-- Gradle release build configuration.
-- Existing signing configuration.
-- Keystore references.
-- Required environment variables.
-- Release build type.
+1. Fork this repository.
+2. Create a feature branch.
+3. Make your changes.
+4. Test your changes.
+5. Submit a Pull Request with a clear description.
 
-### Security Requirements
+Please avoid submitting unverified platform support or changes that expose private credentials.
 
-- Never generate a fake production signature.
-- Never commit a keystore.
-- Never commit signing passwords.
-- Never expose signing credentials.
-- Never use debug signing for the public production release.
-- Never replace an existing keystore.
-- Never change signing configuration without understanding its existing setup.
+## Disclaimer
 
-If production signing is not configured or credentials are unavailable:
+Universal-Downloader is an independent software project and is not affiliated with, endorsed by, or officially connected to YouTube, Facebook, Instagram, or any other third-party platform.
 
-**STOP HERE.**
+Users are responsible for ensuring that their downloads comply with applicable copyright laws, platform terms of service, and local regulations.
 
-Report exactly what is missing and ask the user to configure production signing.
+The availability of media downloads depends on the source platform, content permissions, and technical compatibility.
 
-Do not upload a debug APK as a substitute.
+## License
 
-## 9. Quality Checks
-
-Run commands from the project root.
-
-### Dependencies
-
-`flutter pub get`
-
-### Static Analysis
-
-`flutter analyze`
-
-### Tests
-
-`flutter test`
-
-Review failures carefully.
-
-Do not hide or ignore failing tests.
-
-Fix only genuine release-blocking issues related to this release.
-
-Avoid unrelated refactoring.
-
-If a pre-existing issue prevents a clean result, document it and ask before proceeding if it affects release safety or functionality.
-
-### Release Gate
-
-Before building, verify:
-
-- YouTube functionality has not been unintentionally changed.
-- Facebook functionality has not been unintentionally changed.
-- Instagram remains In Progress.
-- No secrets are staged.
-- Release signing is valid.
-- Required checks have passed.
-
-## 10. Build Production APKs
-
-Build release APKs using:
-
-`flutter build apk --release --split-per-abi`
-
-Expected output directory:
-
-`build/app/outputs/flutter-apk/`
-
-Expected ABI artifacts, when generated:
-
-- `app-armeabi-v7a-release.apk`
-- `app-arm64-v8a-release.apk`
-- `app-x86_64-release.apk`
-
-Use the actual files produced by the build.
-
-Do not rename files unnecessarily.
-
-Do not claim an ABI was built if its APK does not exist.
-
-## 11. APK Verification
-
-Verify every APK before publishing.
-
-Check:
-
-- File exists.
-- File size is reasonable.
-- APK is a release artifact.
-- Package identifier is correct.
-- Version name is 1.0.0.
-- Version code is 1.
-- APK signature is valid.
-- ABI matches the artifact filename.
-
-Use Android SDK tools such as `apksigner` and `aapt` or equivalent available tools.
-
-Calculate SHA-256 checksums for every APK.
-
-Save checksum information in a release checksum file, for example:
-
-`SHA256SUMS.txt`
-
-Only verified production-signed APKs can be uploaded.
-
-If verification fails, stop and report the exact problem.
-
-## 12. Git Release Metadata
-
-Before committing, inspect:
-
-`git status --short`
-
-Ensure no secrets, keystores, generated build directories, or unrelated files are staged.
-
-If release metadata needs a new commit:
-
-- Stage only the required release documentation and version metadata.
-- Use commit message:
-
-`chore(release): prepare v1.0.0`
-
-Push the intended branch normally.
-
-Do not force-push.
-
-If no metadata changes are needed, do not create an unnecessary commit.
-
-## 13. Git Tag
-
-Check whether `v1.0.0` already exists locally or remotely.
-
-If the tag does not exist, create an annotated tag:
-
-`git tag -a v1.0.0 -m "Universal-Downloader v1.0.0"`
-
-Push it:
-
-`git push origin v1.0.0`
-
-Never overwrite an existing tag.
-
-If an existing tag points to a different commit, stop and report the conflict.
-
-## 14. GitHub Release Publication
-
-Use GitHub CLI.
-
-Before creating the release, verify:
-
-- Correct repository.
-- Correct release tag.
-- Correct target commit.
-- APK verification completed.
-- Checksum file exists.
-- No existing release will be overwritten.
-
-Create a GitHub Release with:
-
-**Title:**
-
-`Universal-Downloader v1.0.0`
-
-**Tag:**
-
-`v1.0.0`
-
-**Release notes:**
-
-Include:
-
-- Initial public release.
-- Supported YouTube downloading.
-- Supported Facebook downloading.
-- Direct media URL support where compatible.
-- Download management.
-- Download history and media library.
-- Updated application UI.
-- Light and dark themes.
-- Instagram explicitly marked as In Progress.
-- Known limitations.
-
-Upload:
-
-- All verified production APKs.
-- `SHA256SUMS.txt`
-
-Publish the release publicly.
-
-Do not upload debug APKs, keystores, passwords, or unrelated build files.
-
-If GitHub release creation fails, do not claim publication succeeded.
-
-## 15. Final Verification
-
-After publication, verify the GitHub release exists.
-
-Confirm:
-
-- Release tag is `v1.0.0`.
-- Release title is correct.
-- Release is published, not a draft.
-- APK assets are attached.
-- APK asset downloads are available.
-- Checksum file is attached.
-- Release notes accurately describe platform availability.
-
-Expected release URL:
-
-https://github.com/MrhRafi3/Universal-Downloader/releases/tag/v1.0.0
-
-## 16. Final Report
-
-Provide a concise report containing:
-
-### Repository
-- Repository URL.
-- Branch name.
-- Final commit hash.
-- Tag status.
-
-### Application
-- Version name.
-- Version code.
-- Package identifier.
-
-### Quality
-- `flutter analyze` result.
-- `flutter test` result.
-- Any remaining warnings or limitations.
-
-### APK Artifacts
-
-For each generated APK, report:
-
-- Filename.
-- ABI.
-- File size.
-- Signature verification result.
-- SHA-256 checksum.
-
-### GitHub Release
-- Release title.
-- Tag.
-- Publication status.
-- Public release URL.
-- Uploaded asset names.
-
-### Blockers
-
-Clearly report any unfinished steps.
-
-Never report success for an operation that was not actually verified.
+See the [LICENSE](LICENSE) file for licensing information.
 
 ---
 
-# 17. Execution Strategy
+<p align="center">
+  <strong>Universal-Downloader</strong><br/>
+  Built with Flutter.
+</p>
 
-Follow this exact order:
-
-1. Inspect repository and Git state.
-2. Verify GitHub authentication and remote.
-3. Prepare version and release documentation.
-4. Verify Android production signing.
-5. Run Flutter quality checks.
-6. Build production APKs.
-7. Verify APK signatures, metadata, and checksums.
-8. Commit and push release metadata if needed.
-9. Create and push the `v1.0.0` tag.
-10. Publish the GitHub Release.
-11. Verify the published release and assets.
-12. Provide the final report.
-
-Keep the workflow linear.
-
-Do not repeatedly audit completed stages.
-
-Do not use unnecessary subagents.
-
-Do not stop for approval between safe, reversible steps.
-
-Stop and request user action only for:
-
-- Missing production signing credentials.
-- Git conflicts or unexpected destructive changes.
-- Missing GitHub permissions.
-- Failed release-critical tests.
-- Invalid APK signatures.
-- Existing conflicting release tags.
-- Any irreversible or security-sensitive operation that requires user authorization.
-
-**Final Objective:** Publish a verified, production-signed Universal-Downloader Android v1.0.0 release on the official GitHub repository.
+**Repository:** https://github.com/MrhRafi3/Universal-Downloader
