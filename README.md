@@ -34,17 +34,13 @@ Universal-Downloader is an Android application built with Flutter, designed to m
 
 **Instagram Notice:** Instagram downloading is currently under development. Instagram download actions are disabled until reliable support is available. Existing implementation is preserved for future development.
 
-## Screenshots
+## App Screenshots
 
-<!-- Add application screenshots here when available. -->
-
-<!-- Example:
 <p align="center">
-  <img src="screenshots/home.png" width="250" />
-  <img src="screenshots/downloads.png" width="250" />
-  <img src="screenshots/library.png" width="250" />
+  <img src="docs/screenshots/downzo-home.jpg" alt="DOWNZO Home screen with media link input, Analyze Link button, supported sources, and recent activity" width="280" />
+  &nbsp;&nbsp;&nbsp;&nbsp;
+  <img src="docs/screenshots/downzo-settings.jpg" alt="DOWNZO Settings screen showing preferred video quality, audio format, simultaneous download limit, Wi-Fi toggle, and storage controls" width="280" />
 </p>
--->
 
 ## Tech Stack
 
